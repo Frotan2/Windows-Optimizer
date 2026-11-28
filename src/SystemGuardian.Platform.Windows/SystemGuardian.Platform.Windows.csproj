@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+    <RootNamespace>SystemGuardian.Platform.Windows</RootNamespace>
+    <AssemblyName>SystemGuardian.Platform.Windows</AssemblyName>
+    <Description>Windows-specific implementation of IPlatformAdapter using CIM/WMI, Performance Counters, ETW, Task Scheduler and System Restore.</Description>
+    <UseWindowsForms>false</UseWindowsForms>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Management.Infrastructure" Version="3.0.0" />
+    <PackageReference Include="System.Diagnostics.PerformanceCounter" Version="8.0.0" />
+    <PackageReference Include="Microsoft.Win32.TaskScheduler" Version="4.0.0" />
+    <PackageReference Include="System.ServiceProcess.ServiceController" Version="8.0.0" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="8.0.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\SystemGuardian.Core\SystemGuardian.Core.csproj" />
+  </ItemGroup>
+
+</Project>

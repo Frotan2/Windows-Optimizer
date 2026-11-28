@@ -1,0 +1,49 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  build-release:
+    name: Build release artifacts (UNSIGNED)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Publish components
+        shell: pwsh
+        run: |
+          dotnet publish src/SystemGuardian.App -c Release -r win-x64 --self-contained false -o installer/publish/app
+          dotnet publish src/SystemGuardian.PrivilegeBroker -c Release -r win-x64 -o installer/publish/broker
+          dotnet publish src/SystemGuardian.Service -c Release -r win-x64 -o installer/publish/service
+      - name: Build installer (Inno)
+        shell: pwsh
+        run: |
+          if (Get-Command iscc -ErrorAction SilentlyContinue) { iscc installer/SystemGuardian.iss }
+          else { Write-Host "Inno Setup not installed; publishing binaries only." }
+      - name: Integrity manifest
+        shell: pwsh
+        run: |
+          $files = Get-ChildItem installer/publish -Recurse -Include *.exe,*.dll
+          $lines = $files | ForEach-Object { "$( (Get-FileHash $_.FullName -Algorithm SHA256).Hash )  $($_.FullName.Replace($PWD.Path,'') )" }
+          Set-Content -Path installer/publish/integrity.sha256 -Value ($lines -join "`n")
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: SystemGuardian-unsigned
+          path: |
+            installer/publish/**
+            LICENSE
+          retention-days: 30
+      - name: Draft release note
+        run: |
+          echo "UNSIGNED build. Do not mark as verified until code-signed with an Authenticode certificate." > release-note.txt
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: installer/publish/**
+          body_path: release-note.txt
+          prerelease: true

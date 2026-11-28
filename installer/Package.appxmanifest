@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+         xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+         xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+         IgnorableNamespaces="uap rescap">
+  <Identity Name="SystemGuardian.App"
+            Publisher="CN=SystemGuardianPlaceholder"
+            Version="1.0.0.0" />
+
+  <Properties>
+    <DisplayName>System Guardian</DisplayName>
+    <PublisherDisplayName>System Guardian contributors</PublisherDisplayName>
+    <Logo>Assets\app.png</Logo>
+  </Properties>
+
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.22631.0" />
+  </Dependencies>
+
+  <Resources>
+    <Resource Language="en-US" />
+  </Resources>
+
+  <Applications>
+    <Application Id="App" Executable="SystemGuardian.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements DisplayName="System Guardian"
+                          Description="Intelligent, safe Windows optimization and maintenance."
+                          BackgroundColor="transparent" Square150x150Logo="Assets\Square150x150.png" Square44x44Logo="Assets\Square44x44.png" />
+    </Application>
+  </Applications>
+
+  <Capabilities>
+    <Capability Name="internetClient" />
+    <rescap:Capability Name="runFullTrust" />
+  </Capabilities>
+</Package>

@@ -1,0 +1,42 @@
+<Page
+    x:Class="SystemGuardian.App.Views.RecommendationsPage"
+    x:Name="Root"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:Microsoft.UI.Xaml.Controls"
+    xmlns:models="using:SystemGuardian.Core.Models">
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <TextBlock Grid.Row="0" Text="Smart Recommendations" Style="{StaticResource TitleTextBlockStyle}" Margin="24,16,24,0" />
+        <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="24,8" Spacing="12">
+            <Button Content="Analyze" Command="{Binding AnalyzeCommand}" />
+            <InfoBar Title="Status" Message="{Binding Status}" IsOpen="True" Severity="Informational" />
+        </StackPanel>
+
+        <ListView Grid.Row="2" Margin="16" ItemsSource="{Binding Items}">
+            <ListView.ItemTemplate>
+                <DataTemplate x:DataType="models:Recommendation">
+                    <Border Margin="6" Padding="14" CornerRadius="8"
+                            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+                        <StackPanel Spacing="6">
+                            <StackPanel Orientation="Horizontal" Spacing="10">
+                                <TextBlock Text="{x:Bind Title}" Style="{StaticResource SubtitleTextBlockStyle}" />
+                                <TextBlock Text="{x:Bind Category}" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                                <TextBlock Text="{x:Bind Risk}" Foreground="{ThemeResource SystemFillColorCautionBrush}" />
+                            </StackPanel>
+                            <TextBlock Text="{x:Bind Description}" TextWrapping="Wrap" />
+                            <TextBlock Text="{x:Bind Reason}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                            <TextBlock Text="{x:Bind ExpectedBenefit}" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            <Button Content="Approve" Command="{Binding ElementName=Root, Path=DataContext.ApproveCommand}" CommandParameter="{x:Bind}" />
+                        </StackPanel>
+                    </Border>
+                </DataTemplate>
+            </ListView.ItemTemplate>
+        </ListView>
+    </Grid>
+</Page>

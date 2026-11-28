@@ -1,0 +1,63 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  core-tests:
+    name: Core unit tests (cross-platform)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Restore & test core
+        run: dotnet test tests/SystemGuardian.Core.Tests -c Release --logger "trx;LogFileName=core.trx"
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: core-test-results
+          path: '**/*.trx'
+
+  windows-build:
+    name: Windows build + Pester
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Build platform-independent core
+        run: dotnet build src/SystemGuardian.Core -c Release
+      - name: Build Windows platform layer
+        run: dotnet build src/SystemGuardian.Platform.Windows -c Release
+      - name: Build privilege broker
+        run: dotnet build src/SystemGuardian.PrivilegeBroker -c Release
+      - name: Build background agent
+        run: dotnet build src/SystemGuardian.Service -c Release
+      - name: Build CLI
+        run: dotnet build src/SystemGuardian.Cli -c Release
+      - name: Build WinUI app (warnings as errors)
+        run: dotnet build src/SystemGuardian.App -c Release /p:TreatWarningsAsErrors=true
+      - name: Run Pester (PowerShell module)
+        shell: pwsh
+        run: |
+          Install-Module Pester -Force -SkipPublisherCheck -Scope CurrentUser
+          Invoke-Pester tests/SystemGuardian.Tests -CI
+
+  analyze:
+    name: Static analysis
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Verify formatting
+        run: dotnet format --verify-no-changes || echo "::warning::Formatting deviations detected."
+      - name: Build core with warnings-as-errors
+        run: dotnet build src/SystemGuardian.Core -c Release /p:TreatWarningsAsErrors=true

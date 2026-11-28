@@ -1,0 +1,73 @@
+using SystemGuardian.Core;
+using SystemGuardian.Core.Abstractions;
+using SystemGuardian.Core.Models;
+using SystemGuardian.Core.Platform.Windows;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+
+var dataDir = Path.Combine(
+    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SystemGuardian");
+
+var services = new ServiceCollection();
+services.AddLogging(b => b.AddConsole().SetMinimumLevel(LogLevel.Information));
+services.AddSystemGuardianCore(dataDir);
+services.AddWindowsPlatform();
+var sp = services.BuildServiceProvider();
+
+var args = args.ToList();
+var command = args.FirstOrDefault() ?? "audit";
+
+switch (command.ToLowerInvariant())
+{
+    case "audit":
+        await AuditAsync(sp);
+        break;
+    case "recommend":
+        await RecommendAsync(sp);
+        break;
+    case "cleanup-preview":
+        await CleanupPreviewAsync(sp);
+        break;
+    case "safety-policy":
+        ShowSafetyPolicy();
+        break;
+    default:
+        Console.WriteLine("Usage: guardian <audit|recommend|cleanup-preview|safety-policy>");
+        break;
+}
+
+static async Task AuditAsync(IServiceProvider sp)
+{
+    var hub = sp.GetRequiredService<MonitoringHub>();
+    var snap = await hub.CollectAsync();
+    Console.WriteLine($"CPU={snap.Numeric(MetricKind.CpuUsagePercent)}% RAM={snap.Numeric(MetricKind.RamUsedPercent)}% " +
+                      $"Processes={snap.Processes.Count} Startup={snap.StartupItems.Count} Apps={snap.InstalledApps.Count}");
+    Console.WriteLine($"Security: Defender={snap.Security.DefenderEnabled} Firewall={snap.Security.FirewallOn} UAC={snap.Security.UacEnabled}");
+}
+
+static async Task RecommendAsync(IServiceProvider sp)
+{
+    var hub = sp.GetRequiredService<MonitoringHub>();
+    var decisions = sp.GetRequiredService<IDecisionEngine>();
+    var store = sp.GetRequiredService<IPersistenceStore>();
+    var snap = await hub.CollectAsync();
+    var protection = await store.GetProtectionListAsync();
+    var recs = await decisions.AnalyzeAsync(snap, protection);
+    foreach (var r in recs)
+        Console.WriteLine($"[{r.Risk}/{r.Confidence}] {r.Title} — {r.Reason}");
+    if (recs.Count == 0) Console.WriteLine("No recommendations at this time.");
+}
+
+static async Task CleanupPreviewAsync(IServiceProvider sp)
+{
+    var platform = sp.GetRequiredService<IPlatformAdapter>();
+    var bytes = await platform.EstimateTempBytesAsync(TimeSpan.FromDays(14));
+    Console.WriteLine($"Eligible temporary files (>.tmp/.temp, >14d, writable): {bytes / 1_048_576.0:0.00} MB");
+    Console.WriteLine("Run the PowerShell module Remove-GuardianTempFiles -WhatIf for a full preview.");
+}
+
+static void ShowSafetyPolicy()
+{
+    Console.WriteLine("System Guardian never disables: Windows Defender, Firewall, Windows Update,");
+    Console.WriteLine("UAC, BitLocker, Secure Boot, recovery services, or essential Windows services.");
+}
