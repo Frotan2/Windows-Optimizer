@@ -313,10 +313,12 @@ public partial class MainWindow : Window
             if (MessageBox.Show(this, $"Permanently delete {selected.Length} selected temporary files? This cannot be undone.", "Confirm cleanup", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
             var id = Guid.NewGuid().ToString("N");
             await WriteRecordAsync(id + "-approval.json", new { utc = DateTimeOffset.UtcNow, files = selected.Select(f => new { f.Name, f.SizeBytes, f.LastWriteUtc }) });
+            var before = MaintenanceEvidence.SampleTempVolume();
             var result = await Task.Run(() => _cleaner.DeleteSelected(preview, selected, true));
+            var evidence = MaintenanceEvidence.Compare(before, MaintenanceEvidence.SampleTempVolume(), result);
             _preview = null; Files.ItemsSource = null;
-            CleanupStatus.Text = $"Verified deleted: {result.Deleted}; skipped: {result.Skipped}; unverified: {result.Unverified}. Logical bytes removed: {result.DeletedLogicalBytes:N0}.";
-            try { await WriteRecordAsync(id + "-result.json", result); } catch (Exception ex) { CleanupStatus.Text += " Log failed: " + ex.Message; }
+            CleanupStatus.Text = $"Verified deleted: {result.Deleted}; skipped: {result.Skipped}; unverified: {result.Unverified}. " + MaintenanceEvidence.Describe(evidence);
+            try { await WriteRecordAsync(id + "-result.json", new { result, evidence }); } catch (Exception ex) { CleanupStatus.Text += " Log failed: " + ex.Message; }
         }
         catch (Exception ex) { CleanupStatus.Text = "Cleanup stopped: " + ex.Message; }
         finally { _busy = false; }

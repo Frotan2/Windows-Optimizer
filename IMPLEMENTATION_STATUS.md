@@ -97,3 +97,5 @@ CI 46295990181: four xUnit theory inputs used Int32 for nullable Double; correct
 
 ## 0.6.1 maintenance polish (pending CI)
 0.6.0 CI 46296156908 and CodeQL 46296156895 passed, 90 tests and actual in-place 0.5.2 -> 0.6.0 upgrade; merged c013d9d. Add fair sibling scan budget and optional 3-minute deep read-only scan, exclude nested generated dependencies from project attribution, bounded local pressure history and verified mode switch without removing task. Upgrade test pinned to 0.6.0. No automatic personal project deletion, service mutation or claimed physical performance gain.
+
+Maintenance evidence: manual approved temp cleanup records actual observed free-space delta on the same volume separately from verified logical bytes removed. Negative/unavailable deltas retained honestly. Added regression tests and guidance for supported Windows Storage Sense instead of broad automatic deletion. No claim of physical allocation or performance improvement.

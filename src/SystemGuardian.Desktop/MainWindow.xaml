@@ -117,6 +117,11 @@
       <TabItem Header="Storage">
         <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="10">
           <TextBlock Text="Safe storage maintenance" Style="{StaticResource Section}"/>
+          <Border Style="{StaticResource Card}"><StackPanel>
+            <TextBlock Text="Reclaim more space using Windows" FontSize="18" FontWeight="SemiBold"/>
+            <TextBlock Text="Use Storage Sense for ongoing system-supported cleanup. Review temporary files, Downloads and Recycle Bin options before enabling it. Set Downloads and cloud-content removal to Never if you want those files preserved. Review large projects in Explorer; move valuable work to a separate drive only after verifying a backup. Do not manually delete Windows, WinSxS, Program Files or unknown AppData folders." Margin="0,8,0,10"/>
+            <WrapPanel><Button Content="Storage settings" Tag="ms-settings:storagesense" Click="Settings_Click"/><Button Content="Installed apps" Tag="ms-settings:appsfeatures" Click="Settings_Click"/></WrapPanel>
+          </StackPanel></Border>
           <TextBlock Text="Only top-level .tmp/.temp files older than 14 days in your local NTFS Temp folder. Select individually; deletion is permanent. Locked, changed and linked files are skipped. Optionally approve 1–20 exact files for a single idle cleanup within 24 hours." Margin="0,0,0,12"/>
           <WrapPanel><Button Content="Preview files" Click="Preview_Click"/><Button Content="Delete selected..." Click="Delete_Click"/><Button Content="Approve selected for idle cleanup..." Click="QueueCleanup_Click"/><Button Content="Deferred status" Click="DeferredStatus_Click"/><Button Content="Cancel approval" Click="CancelCleanup_Click"/><Button Content="Storage Sense" Tag="ms-settings:storagesense" Click="Settings_Click"/></WrapPanel>
           <ListBox x:Name="Files" SelectionMode="Multiple" DisplayMemberPath="Display" Height="280"/>
