@@ -49,8 +49,8 @@ internal readonly record struct FileIdentity(uint Volume, ulong Index, long Crea
 
 /// <summary>
 /// Narrow, explicit-consent deletion of selected, old top-level .tmp/.temp files
-/// in the current user's local Temp directory. No recursion, elevation, or
-/// unattended deletion. The exact file handle is revalidated and used for deletion.
+/// in the current user's local Temp directory. No recursion or elevation.
+/// Deferred execution requires exact individually approved identities. The exact file handle is revalidated and used for deletion.
 /// </summary>
 public sealed class SafeTempCleaner
 {
@@ -101,7 +101,24 @@ public sealed class SafeTempCleaner
         }
     }
 
+    internal DeferredApproval CaptureApproval(TempCleanupPreview preview, IReadOnlyCollection<TempCleanupCandidate> selected, bool confirmed)
+    {
+        lock (_gate)
+        {
+            if (!confirmed || !ReferenceEquals(preview, _last) || DateTime.UtcNow - preview.CreatedUtc > TimeSpan.FromMinutes(5))
+                throw new InvalidOperationException("Current preview and explicit confirmation required.");
+            if (selected.Count is < 1 or > 20 || selected.Distinct().Count() != selected.Count || selected.Any(c => !preview.Items.Contains(c)))
+                throw new InvalidOperationException("Select 1–20 distinct files from the current preview.");
+            _last = null;
+            return new DeferredApproval(DateTimeOffset.UtcNow, preview.Root,
+                selected.Select(c => new ApprovedTempFile(c.Name, c.Identity)).ToArray());
+        }
+    }
+
     public TempCleanupResult DeleteSelected(TempCleanupPreview preview, IReadOnlyCollection<TempCleanupCandidate> selected, bool confirmed)
+        => DeleteSelectedCore(preview, selected, confirmed, null);
+
+    internal TempCleanupResult DeleteSelectedCore(TempCleanupPreview preview, IReadOnlyCollection<TempCleanupCandidate> selected, bool confirmed, Func<bool>? continueCheck)
     {
         lock (_gate)
         {
@@ -120,6 +137,7 @@ public sealed class SafeTempCleaner
                 bool requested = false;
                 try
                 {
+                    if (continueCheck is not null && !continueCheck()) { results.Add(Skip(candidate, "Maintenance conditions no longer met.")); continue; }
                     using (var handle = OpenEligible(candidate.Name, signature, out var current))
                     {
                         if (handle is null || current != candidate.Identity)

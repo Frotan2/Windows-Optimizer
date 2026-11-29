@@ -7,7 +7,7 @@ using SystemGuardian.Core.Platform.Windows;
 
 namespace SystemGuardian.Cli;
 
-// A user-owned, least-privilege, opt-in scheduled audit. It never applies optimizations.
+// A user-owned, least-privilege, opt-in scheduled audit. Only a separate, individually approved one-shot cleanup can mutate files.
 // The task is identified by SID and exact executable, argument and principal. A conflicting
 // task is never replaced or deleted. It runs only in the signed-in user's session.
 internal static class ScheduledAudit
@@ -96,11 +96,13 @@ internal static class ScheduledAudit
         var check = ts.GetTask(Name);
         if (check is null || !IsOwned(check) || !check.Enabled)
             throw new InvalidOperationException("Scheduled audit could not be verified.");
-        Console.WriteLine("Scheduled audit enabled. Hourly when signed in, idle and on AC power; no system changes.");
+        Console.WriteLine("Scheduled audit enabled. Hourly when signed in, idle and on AC power. File cleanup requires a separate exact-file approval.");
     }
 
     internal static void Disable()
     {
+        // Cancel any pending approved cleanup before disabling or uninstalling the worker.
+        _ = new DeferredCleanup().Cancel();
         using var ts = new TaskService();
         var task = ts.GetTask(Name);
         if (task is null) { Console.WriteLine("Scheduled audit is off."); return; }
@@ -175,5 +177,12 @@ internal static class ScheduledAudit
             File.Move(tmp, ReportPath, overwrite: true);
         }
         finally { if (File.Exists(tmp)) File.Delete(tmp); }
+        var deferred = new DeferredCleanup();
+        if (deferred.Status().State == "Pending")
+        {
+            // Revalidate the opted-in task, resource limits, power, input and protected workloads.
+            bool Guard() => task.Enabled && IsOwned(task) && MaintenanceConditions.Ready(cpu, ram);
+            _ = deferred.RunWhenReady(Guard);
+        }
     }
 }

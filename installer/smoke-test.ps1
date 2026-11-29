@@ -39,6 +39,8 @@ try {
         }
         $ui.Dispose()
     }
+    $deferred = (& $cli deferred-status) | ConvertFrom-Json
+    if ($LASTEXITCODE -ne 0 -or $deferred.State -ne 'None') { throw 'Unexpected default deferred approval.' }
     $review = (& $cli smart-review) | ConvertFrom-Json
     if ($LASTEXITCODE -ne 0 -or $null -eq $review.Timestamp -or $review.Findings.Count -lt 1) { throw 'Installed smart review failed.' }
     Write-Host "Installed smart review produced $($review.Findings.Count) evidence-based findings."

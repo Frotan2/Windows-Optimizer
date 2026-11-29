@@ -2,7 +2,7 @@
   <DockPanel Margin="22">
     <Border DockPanel.Dock="Top" Background="#162D40" CornerRadius="12" Padding="20" Margin="0,0,0,14">
       <Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-        <StackPanel><TextBlock Text="SYSTEM GUARDIAN" Foreground="White" FontSize="25" FontWeight="Bold"/><TextBlock Text="Local maintenance • Personal edition • 0.5.1 preview" Foreground="#C1D9DD" Margin="0,5,0,0"/></StackPanel>
+        <StackPanel><TextBlock Text="SYSTEM GUARDIAN" Foreground="White" FontSize="25" FontWeight="Bold"/><TextBlock Text="Local maintenance • Personal edition • 0.5.2 preview" Foreground="#C1D9DD" Margin="0,5,0,0"/></StackPanel>
         <Button Grid.Column="1" Content="Refresh" Click="Refresh_Click" VerticalAlignment="Center"/>
       </Grid>
     </Border>
@@ -77,16 +77,16 @@
       <TabItem Header="Storage">
         <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="10">
           <TextBlock Text="Safe storage maintenance" Style="{StaticResource Section}"/>
-          <TextBlock Text="Only top-level .tmp/.temp files older than 14 days in your local NTFS Temp folder. Select individually; deletion is permanent. Locked, changed and linked files are skipped." Margin="0,0,0,12"/>
-          <WrapPanel><Button Content="Preview files" Click="Preview_Click"/><Button Content="Delete selected..." Click="Delete_Click"/><Button Content="Storage Sense" Tag="ms-settings:storagesense" Click="Settings_Click"/></WrapPanel>
+          <TextBlock Text="Only top-level .tmp/.temp files older than 14 days in your local NTFS Temp folder. Select individually; deletion is permanent. Locked, changed and linked files are skipped. Optionally approve 1–20 exact files for a single idle cleanup within 24 hours." Margin="0,0,0,12"/>
+          <WrapPanel><Button Content="Preview files" Click="Preview_Click"/><Button Content="Delete selected..." Click="Delete_Click"/><Button Content="Approve selected for idle cleanup..." Click="QueueCleanup_Click"/><Button Content="Deferred status" Click="DeferredStatus_Click"/><Button Content="Cancel approval" Click="CancelCleanup_Click"/><Button Content="Storage Sense" Tag="ms-settings:storagesense" Click="Settings_Click"/></WrapPanel>
           <ListBox x:Name="Files" SelectionMode="Multiple" DisplayMemberPath="Display" Height="280"/>
-          <TextBlock x:Name="CleanupStatus" Text="Preview first. Nothing has been deleted." Margin="0,10"/>
+          <TextBlock x:Name="DeferredStatus" Text="No deferred cleanup status loaded." Margin="0,10"/><TextBlock x:Name="CleanupStatus" Text="Preview first. Nothing has been deleted." Margin="0,10"/>
         </StackPanel></ScrollViewer>
       </TabItem>
       <TabItem Header="Automation">
         <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="10">
           <TextBlock Text="Local scheduled maintenance" Style="{StaticResource Section}"/>
-          <Border Style="{StaticResource Card}"><StackPanel><TextBlock Text="Optional automatic audit" FontSize="18" FontWeight="SemiBold"/><TextBlock Text="Runs approximately hourly when signed in, idle and plugged in. No resident optimizer process; no automatic deletion or changes to apps. Windowless worker; local CPU, RAM and disk history (up to 48 samples) with advisory recommendations." Margin="0,8,0,12"/><WrapPanel><Button Content="Enable" Tag="enable-audit" Click="Audit_Click"/><Button Content="Disable" Tag="disable-audit" Click="Audit_Click"/><Button Content="Check status" Tag="audit-status" Click="Audit_Click"/></WrapPanel><TextBlock x:Name="AuditStatus" Text="Select Check status."/></StackPanel></Border>
+          <Border Style="{StaticResource Card}"><StackPanel><TextBlock Text="Optional automatic audit" FontSize="18" FontWeight="SemiBold"/><TextBlock Text="Runs approximately hourly when signed in, idle and plugged in. No resident optimizer process. A separate exact-file approval can run once when conditions permit; no automatic changes to apps. Windowless worker; local CPU, RAM and disk history (up to 48 samples) with advisory recommendations." Margin="0,8,0,12"/><WrapPanel><Button Content="Enable" Tag="enable-audit" Click="Audit_Click"/><Button Content="Disable" Tag="disable-audit" Click="Audit_Click"/><Button Content="Check status" Tag="audit-status" Click="Audit_Click"/></WrapPanel><TextBlock x:Name="AuditStatus" Text="Select Check status."/></StackPanel></Border>
           <TextBlock Text="Performance and battery" Style="{StaticResource Section}"/>
           <TextBlock Text="Use Windows power settings for supported, reversible controls. Guardian does not alter GPU drivers, services or active applications." Margin="0,0,0,12"/>
           <Border Style="{StaticResource Card}"><StackPanel>

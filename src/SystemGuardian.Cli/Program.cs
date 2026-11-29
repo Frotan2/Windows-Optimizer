@@ -18,6 +18,9 @@ try
         case "disable-audit": ScheduledAudit.Disable(); return;
         case "audit-status": ScheduledAudit.Status(); return;
         case "safety-policy": ShowSafetyPolicy(); return;
+        case "deferred-status":
+            Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(new DeferredCleanup().Status()));
+            return;
         case "smart-review":
             using (var platform = new WindowsPlatformAdapter(Microsoft.Extensions.Logging.Abstractions.NullLogger<WindowsPlatformAdapter>.Instance))
                 Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(await SmartReview.CollectAsync(platform)));

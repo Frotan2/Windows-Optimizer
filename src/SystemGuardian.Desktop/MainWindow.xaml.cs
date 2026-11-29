@@ -172,6 +172,39 @@ public partial class MainWindow : Window
         finally { _busy = false; }
     }
 
+    private async void QueueCleanup_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy || _preview is null) return;
+        var preview = _preview;
+        var selected = Files.SelectedItems.OfType<TempCleanupCandidate>().ToArray();
+        if (selected.Length is < 1 or > 20) { DeferredStatus.Text = "Select 1–20 files from the current preview."; return; }
+        _busy = true;
+        try
+        {
+            if (MessageBox.Show(this, $"Approve permanent deletion of these {selected.Length} exact selected files during a future idle audit within 24 hours?\nNo additional files will be deleted. Enable scheduled audits under Automation. You may cancel before execution. Deletion cannot be undone.",
+                "Confirm one-time deferred cleanup", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+            var result = await Task.Run(() => new DeferredCleanup(_cleaner).Queue(preview, selected, true));
+            _preview = null; Files.ItemsSource = null;
+            DeferredStatus.Text = result.State + ": " + result.Detail;
+        }
+        catch (Exception ex) { DeferredStatus.Text = ex.Message; }
+        finally { _busy = false; }
+    }
+
+    private void DeferredStatus_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy) return;
+        try { var result = new DeferredCleanup().Status(); DeferredStatus.Text = result.State + ": " + result.Detail; }
+        catch (Exception ex) { DeferredStatus.Text = "Status unavailable: " + ex.Message; }
+    }
+
+    private void CancelCleanup_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy) return;
+        try { var result = new DeferredCleanup().Cancel(); DeferredStatus.Text = result.Detail; }
+        catch (Exception ex) { DeferredStatus.Text = "Cancellation not confirmed: " + ex.Message; }
+    }
+
     private async void Delete_Click(object sender, RoutedEventArgs e)
     {
         if (_busy || _preview is null) return;
