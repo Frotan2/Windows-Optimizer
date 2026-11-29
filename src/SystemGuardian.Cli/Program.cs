@@ -19,6 +19,9 @@ try
         case "disable-audit": ScheduledAudit.Disable(); return;
         case "audit-status": ScheduledAudit.Status(); return;
         case "safety-policy": ShowSafetyPolicy(); return;
+        case "automatic-temp-status":
+            Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(new AutomaticTempPolicy().Status()));
+            return;
         case "deferred-status":
             Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(new DeferredCleanup().Status()));
             return;

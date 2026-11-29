@@ -350,6 +350,30 @@ public partial class MainWindow : Window
         finally { _busy = false; }
     }
 
+    private async void AutoTempEnable_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy) return;
+        if (MessageBox.Show(this, "Authorize limited permanent automatic deletion for 14 days? Only eligible top-level local NTFS Temp .tmp/.temp files created and last written over 60 days ago, up to 10 files and 128 MiB per day, when system space is low and the scheduled worker verifies suitable conditions. Old files can still be valuable; review your Temp folder first. No projects or apps are targeted. Deletion cannot be undone. Enable an audit separately. Choose No to keep manual-only cleanup.", "Authorize temporary-file policy", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+        _busy = true;
+        try { var status = await Task.Run(() => new AutomaticTempPolicy().Enable(true)); AutoTempStatus.Text = status.State + ": " + status.Detail; }
+        catch (Exception ex) { AutoTempStatus.Text = "Authorization not confirmed: " + ex.Message; }
+        finally { _busy = false; }
+    }
+
+    private void AutoTempDisable_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy) return;
+        try { var status = new AutomaticTempPolicy().Disable(); AutoTempStatus.Text = status.State + ": " + status.Detail; }
+        catch (Exception ex) { AutoTempStatus.Text = "Revocation not confirmed: " + ex.Message; }
+    }
+
+    private void AutoTempStatus_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy) return;
+        try { var status = new AutomaticTempPolicy().Status(); AutoTempStatus.Text = status.State + ": " + status.Detail; }
+        catch (Exception ex) { AutoTempStatus.Text = "Policy unavailable: " + ex.Message; }
+    }
+
     private void PowerStatus_Click(object sender, RoutedEventArgs e)
     {
         if (_busy) return;

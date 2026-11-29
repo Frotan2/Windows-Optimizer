@@ -39,6 +39,8 @@ try {
         }
         $ui.Dispose()
     }
+    $policy = (& $cli automatic-temp-status) | ConvertFrom-Json
+    if ($LASTEXITCODE -ne 0 -or $policy.State -ne 'Disabled') { throw 'Recurring cleanup must be disabled by default.' }
     $deferred = (& $cli deferred-status) | ConvertFrom-Json
     if ($LASTEXITCODE -ne 0 -or $deferred.State -ne 'None') { throw 'Unexpected default deferred approval.' }
     $review = (& $cli smart-review) | ConvertFrom-Json
