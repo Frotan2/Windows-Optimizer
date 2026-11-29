@@ -23,7 +23,7 @@
     <PackageReference Include="Microsoft.Extensions.Logging.Console" Version="8.0.1" />
     <!-- Required by the in-process Microsoft.UI.Xaml.Markup.Compiler task
          (CompileXaml) under .NET Core MSBuild: System.Security.Permissions 6.0.0.0. -->
-    <PackageReference Include="System.Security.Permissions" Version="8.0.0" />
+    <PackageReference Include="System.Security.Permissions" Version="6.0.0" />
   </ItemGroup>
 
   <ItemGroup>
