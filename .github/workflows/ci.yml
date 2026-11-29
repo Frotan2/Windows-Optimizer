@@ -147,10 +147,12 @@ jobs:
         run: |
           # The in-process CompileXaml task (Microsoft.UI.Xaml.Markup.Compiler.dll)
           # needs System.Security.Permissions 6.0.0.0, which MSBuild's task load
-          # context does not resolve from project package references. Copy the
-          # assembly next to the task assembly so the resolver finds it.
+          # context does not resolve from project package references. Restore
+          # first, then copy the assembly next to the task assembly so the
+          # resolver finds it.
+          dotnet restore src/SystemGuardian.App --nologo | Out-Null
           $sp = Get-ChildItem "$env:USERPROFILE\.nuget\packages\system.security.permissions" -Recurse -Filter System.Security.Permissions.dll -ErrorAction SilentlyContinue |
-            Where-Object { $_.FullName -match '\\lib\\net6\.0\\' } | Select-Object -First 1
+            Select-Object -First 1
           if ($sp) {
             $taskDir = "$env:USERPROFILE\.nuget\packages\microsoft.windowsappsdk\1.6.240829007\tools\net6.0"
             Copy-Item $sp.FullName $taskDir -Force
