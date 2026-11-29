@@ -1,3 +1,13 @@
+# System Guardian — Windows audit preview
+
+**Not a stable release.** The current preview is read-only: monitoring and recommendations, no automatic optimization, privileged changes, application removal or rollback execution. Background agent and broker are not distributed. Use supported Windows Settings to make changes yourself. No signing certificate is configured.
+
+Install only after the exact commit passes Windows CI and the installer smoke test. For initial validation use a disposable Windows environment. The canonical build is `installer/build.ps1`; its outputs are a per-user x64 installer and SHA-256 manifest. The installer packages self-contained app and CLI, does not require elevation, and preserves local user data when uninstalled.
+
+See [implementation status](IMPLEMENTATION_STATUS.md) for verified evidence and blockers. Architecture documents describe intended design, not verified capabilities.
+
+## Prior project documentation (design intent)
+
 # System Guardian
 
 **An intelligent, safe, measurable Windows optimization & maintenance platform.**

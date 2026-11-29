@@ -27,8 +27,7 @@ public partial class RecoveryCenterViewModel : ObservableObject
     private async Task UndoAsync(RollbackRecord? record)
     {
         if (record is null) return;
-        var result = await _recovery.UndoAsync(record);
-        Status = result.Success ? $"Reverted {record.OperationKey}." : $"Undo failed: {result.Message}";
-        await LoadAsync();
+        await Task.CompletedTask;
+        Status = "Rollback execution is unavailable in this preview. No changes were made.";
     }
 }

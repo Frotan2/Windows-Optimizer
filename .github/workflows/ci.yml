@@ -6,7 +6,6 @@ on:
   pull_request:
 
 permissions:
-  issues: write
   contents: read
 
 jobs:
@@ -56,37 +55,6 @@ jobs:
             }
           } else {
             Write-Output "::notice::No failed-test markers found in test.log."
-          }
-      - name: Post test-failure digest to PR
-        shell: pwsh
-        if: failure()
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          $prNumber = [int]($env:GITHUB_REF -replace '^refs/pull/(\d+)/merge$', '$1')
-          if ($prNumber -le 0) { exit 0 }
-          $failed = Select-String -Path test.log -Pattern '^\s+(Failed|✘)\s' -ErrorAction SilentlyContinue
-          $body = "## :x: Core unit tests failed (run $env:GITHUB_RUN_ID)`n`n"
-          if ($failed) {
-            $body += "**Failed tests:**`n`n"
-            $body += ($failed | ForEach-Object { "- $($_.Line.Trim())" }) -join "`n"
-            $msgs = Select-String -Path test.log -Pattern '^\s+Error Message:' -Context 0,8 -ErrorAction SilentlyContinue
-            if ($msgs) {
-              $body += "`n**Assertion messages:**`n`n"
-              foreach ($m in $msgs) {
-                $body += "- $($m.Line.Trim())`n  `n"
-                $body += (($m.Context.PostContext | ForEach-Object { "  $($_.Trim())" }) -join "`n") + "`n"
-              }
-            }
-          } else {
-            $body += "No failed-test markers found in test.log. The test host may have crashed or the output format changed — inspect the uploaded `test.log` artifact."
-          }
-          $body += "`nFull log: see the `core-test-results` artifact (test.log + TRX)."
-          & gh issue comment $prNumber --repo $env:GITHUB_REPOSITORY --body $body
-          if ($LASTEXITCODE -ne 0) {
-            Write-Output "::warning::Failed to post digest to PR #$prNumber (gh exit $LASTEXITCODE)."
-          } else {
-            Write-Output "Posted failure digest to PR #$prNumber."
           }
       - name: Upload test results
         if: always()
@@ -152,83 +120,32 @@ jobs:
       - name: Run Pester (PowerShell module)
         shell: pwsh
         run: |
-          Install-Module Pester -Force -SkipPublisherCheck -Scope CurrentUser
-          $result = Invoke-Pester tests/SystemGuardian.Tests -CI -Output None -PassThru 2>&1 | Tee-Object -FilePath pester.log
-          $code = if ($LASTEXITCODE -ne 0) { $LASTEXITCODE } elseif ($null -ne $result -and $result.FailedCount -gt 0) { 1 } else { 0 }
-          if ($code -ne 0) {
-            & .github/scripts/Emit-BuildErrors.ps1 pester.log
-            # Emit the structured failure details from the Pester result object.
-            if ($null -ne $result) {
-              foreach ($f in @($result.Failed)) {
-                $msg = if ($f.FailureMessage) { $f.FailureMessage } elseif ($f.ErrorRecord) { "$($f.ErrorRecord)" } else { '' }
-                Write-Output "::error::Pester failed: $($f.Name) :: $msg"
-              }
-              foreach ($e in @($result.ErrorRecord)) {
-                if ($e) { Write-Output "::error::Pester error: $e" }
-              }
-              $json = $result | ConvertTo-Json -Depth 6 -Compress
-              if ($json.Length -gt 2000) { $json = $json.Substring(0, 2000) + '...' }
-              Write-Output "::error::PesterResult: $json"
+          Install-Module Pester -RequiredVersion 5.7.1 -Force -Scope CurrentUser
+          Import-Module Pester -RequiredVersion 5.7.1 -Force
+          Test-ModuleManifest modules/SystemGuardian/SystemGuardian.psd1 -ErrorAction Stop
+          $config = New-PesterConfiguration
+          $config.Run.Path = 'tests/SystemGuardian.Tests'
+          $config.Run.PassThru = $true
+          $config.Run.Exit = $false
+          $config.Output.Verbosity = 'Detailed'
+          $config.TestResult.Enabled = $true
+          $config.TestResult.OutputPath = Join-Path $PWD 'pester-results.xml'
+          $result = Invoke-Pester -Configuration $config
+          $result | Select-Object TotalCount,PassedCount,FailedCount,FailedBlocksCount,FailedContainersCount,Result | Format-List | Out-String | Tee-Object -FilePath pester.log
+          if ($null -eq $result -or $result.TotalCount -lt 1 -or $result.Result -ne 'Passed' -or $result.FailedCount -ne 0) {
+            foreach ($failure in @($result.Failed) + @($result.FailedBlocks) + @($result.FailedContainers)) {
+              if ($null -ne $failure) { Write-Output "::error::Pester: $($failure.Name): $($failure.ErrorRecord)" }
             }
+            throw 'Pester did not pass.'
           }
-          exit $code
       - name: Build self-contained Setup.exe (Inno Setup)
         shell: pwsh
         run: |
-          choco install innosetup -y --no-progress --accept-license | Out-Null
-          if ($LASTEXITCODE -ne 0) {
-            Write-Output "::warning::Inno Setup unavailable via choco; skipping Setup.exe build."
-            exit 0
-          }
-          $iscc = Get-Command iscc -ErrorAction SilentlyContinue
-          if (-not $iscc) {
-            $p = Join-Path $env:ProgramFiles(x86) 'Inno Setup 6\ISCC.exe'
-            if (Test-Path $p) { $iscc = $p } else {
-              Write-Output "::warning::ISCC.exe not found; skipping Setup.exe build."
-              exit 0
-            }
-          }
-          dotnet publish src/SystemGuardian.App -c Release -r win-x64 --self-contained false -o installer/publish/app 2>&1 | Tee-Object -FilePath publish-app.log
-          if ($LASTEXITCODE -ne 0) { & .github/scripts/Emit-BuildErrors.ps1 publish-app.log; exit $LASTEXITCODE }
-          dotnet publish src/SystemGuardian.PrivilegeBroker -c Release -r win-x64 --self-contained false -o installer/publish/broker 2>&1 | Tee-Object -FilePath publish-broker.log
-          if ($LASTEXITCODE -ne 0) { & .github/scripts/Emit-BuildErrors.ps1 publish-broker.log; exit $LASTEXITCODE }
-          dotnet publish src/SystemGuardian.Service -c Release -r win-x64 --self-contained false -o installer/publish/service 2>&1 | Tee-Object -FilePath publish-service.log
-          if ($LASTEXITCODE -ne 0) { & .github/scripts/Emit-BuildErrors.ps1 publish-service.log; exit $LASTEXITCODE }
-          & $iscc installer/SystemGuardian.iss 2>&1 | Tee-Object -FilePath installer-dist.log
-          $code = $LASTEXITCODE
-          if ($code -ne 0) { & .github/scripts/Emit-BuildErrors.ps1 installer-dist.log; exit $code }
-          $setup = Get-ChildItem installer/dist/*.exe -ErrorAction SilentlyContinue | Select-Object -First 1
-          if ($setup) {
-            Write-Output "::notice::Setup.exe built: $($setup.Name) ($([math]::Round($setup.Length / 1MB, 1)) MB)"
-          } else {
-            Write-Output "::error::Setup.exe was not produced by Inno Setup."
-            exit 1
-          }
-      - name: Post build/Pester failure digest to PR
+          & installer/build.ps1
+      - name: Test installation and CLI audit on disposable runner
         shell: pwsh
-        if: failure()
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          $prNumber = [int]($env:GITHUB_REF -replace '^refs/pull/(\d+)/merge$', '$1')
-          if ($prNumber -le 0) { exit 0 }
-          $body = "## :x: Windows build / Pester failed (run $env:GITHUB_RUN_ID)`n`n"
-          foreach ($log in @('build-core.log','build-platform.log','build-broker.log','build-service.log','build-cli.log','build-app.log','pester.log')) {
-            if (-not (Test-Path $log)) { continue }
-            $errs = Select-String -Path $log -Pattern 'error [A-Z]+[0-9]+|Build FAILED|FAILED|Tests completed.*failed|Describing|Context|It ' -ErrorAction SilentlyContinue
-            if ($errs) {
-              $body += "### $log`n`n"
-              $body += ($errs | Select-Object -First 40 | ForEach-Object { "- $($_.Line.Trim())" }) -join "`n"
-              $body += "`n"
-            }
-          }
-          $body += "Full logs: see the `windows-build-logs` artifact."
-          $ghOut = & gh issue comment $prNumber --repo $env:GITHUB_REPOSITORY --body $body 2>&1
-          if ($LASTEXITCODE -ne 0) {
-            Write-Output "::warning::Failed to post digest to PR #$prNumber (gh exit $LASTEXITCODE): $ghOut"
-          } else {
-            Write-Output "Posted failure digest to PR #$prNumber."
-          }
+          & installer/smoke-test.ps1
       - name: Upload build & Pester logs
         if: always()
         uses: actions/upload-artifact@v4
@@ -237,18 +154,20 @@ jobs:
           path: |
             build-*.log
             pester.log
+            pester-results.xml
             publish-*.log
             installer-dist.log
           if-no-files-found: ignore
           retention-days: 7
-      - name: Upload Setup.exe
-        if: always()
+      - name: Upload verified-build preview package
         uses: actions/upload-artifact@v4
         with:
-          name: system-guardian-setup
-          path: installer/dist/*.exe
-          if-no-files-found: ignore
-          retention-days: 7
+          name: system-guardian-unsigned-preview-x64
+          path: |
+            installer/dist/SystemGuardian-Setup-x64.exe
+            installer/dist/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 14
 
   analyze:
     name: Static analysis

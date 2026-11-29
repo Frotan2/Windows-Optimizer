@@ -78,8 +78,13 @@ Describe 'Get-GuardianTempFiles (safe enumeration)' {
         Set-ItemProperty -Path $ro -Name IsReadOnly -Value $true
     }
 
+    It 'Refuses deletion until the cleanup engine is verified' {
+        { Remove-GuardianTempFiles -Path $folder -Confirm:$false } | Should -Throw
+        Test-Path (Join-Path $folder 'old.tmp') | Should -BeTrue
+    }
+
     It 'Returns only old, writable, matching temp files' {
-        $files = Get-GuardianTempFiles -Path $folder -OlderThanDays 14
+        $files = @(Get-GuardianTempFiles -Path $folder -OlderThanDays 14)
         $files.Count | Should -Be 1
         $files[0].Name | Should -Be 'old.tmp'
     }

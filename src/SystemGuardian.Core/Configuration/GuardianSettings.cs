@@ -6,7 +6,7 @@ namespace SystemGuardian.Core.Configuration;
 public sealed record GuardianSettings
 {
     public PerformanceProfile ActiveProfile { get; set; } = PerformanceProfile.SmartAdaptive;
-    public bool BackgroundAgentEnabled { get; set; } = true;
+    public bool BackgroundAgentEnabled { get; set; } = false;
     public bool WeeklyAuditEnabled { get; set; } = false;
     public bool TelemetryEnabled { get; set; } = false;            // local-only by default
     public bool AllowAiAssist { get; set; } = false;               // isolated, no command execution

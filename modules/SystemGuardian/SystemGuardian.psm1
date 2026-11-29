@@ -215,32 +215,11 @@ function Remove-GuardianTempFiles {
         [int]$OlderThanDays = 14
     )
     $files = @(Get-GuardianTempFiles -Path $Path -OlderThanDays $OlderThanDays)
-    $deleted = 0
-    $bytes = 0
-    $skipped = 0
-    foreach ($f in $files) {
-        try {
-            $fresh = Get-Item -LiteralPath $f.FullName -Force
-            if ($fresh.PSIsContainer -or
-                (($fresh.Attributes -band ([IO.FileAttributes]::ReparsePoint -bor [IO.FileAttributes]::System -bor [IO.FileAttributes]::ReadOnly)) -ne 0) -or
-                $fresh.LastWriteTime -ge (Get-Date).AddDays(-$OlderThanDays) -or
-                $fresh.Extension -notin @('.tmp', '.temp')) {
-                $skipped++
-                continue
-            }
-            $size = $fresh.Length
-            if ($PSCmdlet.ShouldProcess($fresh.FullName, 'Delete temporary file')) {
-                Remove-Item -LiteralPath $fresh.FullName -Force -ErrorAction Stop
-                $deleted++
-                $bytes += $size
-            } else {
-                $skipped++
-            }
-        } catch {
-            $skipped++
-        }
+    if (-not $WhatIfPreference) {
+        throw 'Deletion is disabled in this preview. Use Windows Storage settings for cleanup.'
     }
-    [pscustomobject]@{ Deleted = $deleted; Bytes = $bytes; Skipped = $skipped }
+    foreach ($f in $files) { [void]$PSCmdlet.ShouldProcess($f.FullName, 'Preview temporary file cleanup') }
+    [pscustomobject]@{ Deleted = 0; Bytes = 0; Skipped = $files.Count }
 }
 
 function Get-GuardianAudit {

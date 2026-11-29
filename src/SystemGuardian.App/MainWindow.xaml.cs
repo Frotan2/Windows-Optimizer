@@ -33,8 +33,6 @@ public sealed partial class MainWindow : Window
 
     private void EmergencyStop_Click(object sender, RoutedEventArgs e)
     {
-        var settings = App.Services.GetService(typeof(SystemGuardian.Core.Configuration.GuardianSettings));
-        // The agent stops all maintenance; persisted via settings in a full build.
-        ((Button)sender).Content = "Stopped";
+        ((Button)sender).Content = "Audit-only — no mutations enabled";
     }
 }

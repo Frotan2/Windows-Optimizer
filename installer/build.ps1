@@ -1,33 +1,29 @@
-<#
-    build.ps1 — publish all components and (optionally) build the installer.
-    Run on Windows with the .NET 8 SDK and the Windows App SDK installed.
-#>
-param(
-    [ValidateSet('app','broker','service','all')] [string]$What = 'all',
-    [string]$Runtime = 'win-x64',
-    [string]$Config = 'Release',
-    [switch]$Inno,
-    [switch]$Wix
-)
-
+# Canonical unsigned, audit-only Windows x64 preview package.
 $ErrorActionPreference = 'Stop'
-$root = Resolve-Path "$PSScriptRoot/.."
-$out = Join-Path $PSScriptRoot 'publish'
-
-function Publish([string]$project, [string]$sub) {
-    $dest = Join-Path $out $sub
-    Write-Host "Publishing $project -> $dest"
-    dotnet publish (Join-Path $root $project) -c $Config -r $Runtime --self-contained false -o $dest
-}
-
-switch ($What) {
-    'app'     { Publish 'src/SystemGuardian.App' 'app' }
-    'broker'  { Publish 'src/SystemGuardian.PrivilegeBroker' 'broker' }
-    'service' { Publish 'src/SystemGuardian.Service' 'service' }
-    'all'     { Publish 'src/SystemGuardian.App' 'app'; Publish 'src/SystemGuardian.PrivilegeBroker' 'broker'; Publish 'src/SystemGuardian.Service' 'service' }
-}
-
-if ($Inno) { iscc.exe (Join-Path $PSScriptRoot 'SystemGuardian.iss') }
-if ($Wix)  { candle.exe (Join-Path $PSScriptRoot 'Product.wxs') -out (Join-Path $PSScriptRoot 'Product.wixobj'); light.exe -ext WixUIExtension (Join-Path $PSScriptRoot 'Product.wixobj') -out (Join-Path $PSScriptRoot 'SystemGuardian.msi') }
-
-Write-Host "Publish complete. Review unsigned binaries before signing (installer/sign.ps1)."
+$root = Split-Path $PSScriptRoot -Parent
+Push-Location $root
+try {
+    $iscc = Join-Path {env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
+    if (-not (Test-Path -LiteralPath $iscc)) {
+        $cmd = Get-Command ISCC.exe -ErrorAction SilentlyContinue
+        if ($cmd) { $iscc = $cmd.Source }
+        else {
+            choco install innosetup -y --no-progress --accept-license
+            if ($LASTEXITCODE -ne 0) { throw 'Inno Setup installation failed.' }
+        }
+    }
+    if (-not (Test-Path -LiteralPath $iscc)) { throw 'ISCC.exe not found.' }
+    foreach ($component in @('app','cli')) {
+        $project = if ($component -eq 'app') { 'src/SystemGuardian.App' } else { 'src/SystemGuardian.Cli' }
+        dotnet publish $project -c Release -r win-x64 --self-contained true -o "installer/publish/$component"
+        if ($LASTEXITCODE -ne 0) { throw "Publish failed: $component" }
+    }
+    foreach ($file in @('installer/publish/app/SystemGuardian.exe','installer/publish/cli/SystemGuardian.Cli.exe')) {
+        if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { throw "Missing $file" }
+    }
+    & $iscc installer/SystemGuardian.iss
+    if ($LASTEXITCODE -ne 0) { throw 'Inno compilation failed.' }
+    $setup = Get-Item installer/dist/SystemGuardian-Setup-x64.exe -ErrorAction Stop
+    $hash = (Get-FileHash $setup.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+    "$hash  $($setup.Name)" | Set-Content installer/dist/SHA256SUMS.txt -Encoding ascii
+} finally { Pop-Location }

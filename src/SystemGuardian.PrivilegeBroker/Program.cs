@@ -1,18 +1,3 @@
-using SystemGuardian.PrivilegeBroker;
-using Microsoft.Extensions.Logging;
-
-var logger = LoggerFactory.Create(b => b.AddConsole()).CreateLogger<BrokerService>();
-logger.LogInformation("System Guardian Privilege Broker starting (elevated).");
-
-var broker = new BrokerService(logger);
-var cts = new CancellationTokenSource();
-Console.CancelKeyPress += (_, e) => { e.Cancel = true; cts.Cancel(); };
-
-try
-{
-    await broker.RunAsync(cts.Token);
-}
-finally
-{
-    await broker.DisposeAsync();
-}
+// Privileged execution is intentionally unavailable pending end-to-end authorization and rollback tests.
+Console.Error.WriteLine("System Guardian privilege broker is disabled in this preview.");
+return 1;

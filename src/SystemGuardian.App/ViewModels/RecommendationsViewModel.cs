@@ -32,27 +32,17 @@ public partial class RecommendationsViewModel : ObservableObject
         var recs = await _decisions.AnalyzeAsync(snap, protection);
         Items.Clear();
         foreach (var r in recs) Items.Add(r);
-        Status = $"{Items.Count} recommendation(s). Review and approve individually.";
+        Status = $"{Items.Count} recommendation(s). Review the evidence. This preview never applies system changes.";
     }
 
     [RelayCommand]
     private void Approve(Recommendation? rec)
     {
         if (rec is null || rec.ProposedAction is null) return;
-        // The safety engine re-validates; execution would route to the broker after
-        // an explicit approval dialog (omitted here for brevity in the scaffold).
         var verdict = _safety.Evaluate(rec.ProposedAction);
-        if (verdict.IsDenied)
-        {
-            rec.Status = OperationStatus.Deferred;
-            Status = "Blocked by safety engine: " + string.Join("; ", verdict.Reasons);
-            return;
-        }
-        rec.Status = verdict.Decision switch
-        {
-            SafetyDecision.Allowed => OperationStatus.Completed,
-            _ => OperationStatus.Approved
-        };
-        Status = $"Approved: {rec.Title} ({verdict.Decision}).";
+        rec.Status = OperationStatus.Deferred;
+        Status = verdict.IsDenied
+            ? "Blocked: " + string.Join("; ", verdict.Reasons)
+            : "Preview only. No system changes were applied. Use supported Windows settings.";
     }
 }
