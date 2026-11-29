@@ -27,6 +27,7 @@ public partial class MainWindow : Window
         Hardware.Text = $"{Environment.MachineName}  •  Windows {Environment.OSVersion.Version.Build}  •  {Environment.ProcessorCount} logical processors";
         Loaded += async (_, _) => { await RefreshAsync(true); if (!_closed) _timer.Start(); };
         _timer.Tick += async (_, _) => await RefreshAsync(false);
+        Closing += (_, e) => { if (_busy) { e.Cancel = true; Status.Text = "An operation is in progress. Close after its result is displayed."; } };
         Closed += (_, _) => { _closed = true; _timer.Stop(); };
     }
 

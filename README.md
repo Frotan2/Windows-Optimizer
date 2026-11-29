@@ -12,10 +12,10 @@ The canonical desktop now uses native WPF; previous WinUI source is retained for
 - Optional explicit power-plan changes with previous-plan recovery and readback; High Performance requires verified AC at activation. No automatic changes. Restore before uninstall; Windows Power Options remains available.
 
 ## Not available
-Automated changes to third-party apps, startup or services, privileged broker, system-wide service, rollback execution, automatic workload-driven power profiles, verified physical GPU compatibility, CPU temperature and SMART integration, external AI control, signed updates. Architecture documents describe intended design, not shipped capabilities.
+Automated changes to third-party apps, startup or services, privileged broker, system-wide service, general app/service rollback, automatic workload-driven power profiles, verified physical GPU compatibility, CPU temperature and SMART integration, external AI control, automatic updates. The owner accepts unsigned personal builds, but Windows security controls must remain enabled. Architecture documents describe intended design, not shipped capabilities.
 
 ## Build and test
-The canonical Windows build is `installer/build.ps1` (requires .NET SDK and Inno Setup on build machine). The generated installer packages self-contained WPF, CLI and windowless worker; the end user does not need an SDK. The CI workflow runs Core tests, Windows safety integration tests, Pester, compilation and actual installer/WPF launch/CLI/task lifecycle smoke tests. No stable release publication is enabled.
+The canonical Windows build is `installer/build.ps1` (requires .NET SDK and Inno Setup on build machine). The generated installer packages self-contained WPF, CLI and windowless worker; the end user does not need an SDK. The CI workflow runs Core tests, Windows safety integration tests, Pester, compilation and actual installer/WPF launch/CLI/task lifecycle smoke tests. No stable release publication is enabled. Build artifacts include a SHA-256 manifest. The canonical CI validates installation and launch; CodeQL includes the shipped desktop and worker.
 
 - `dotnet test tests/SystemGuardian.Core.Tests -c Release`
 - `dotnet test tests/SystemGuardian.Windows.Tests -c Release` (Windows NTFS only; isolated fixtures)

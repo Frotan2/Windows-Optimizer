@@ -55,3 +55,8 @@ Baseline 0e706d76: Core tests, static analysis, CodeQL and every C# build passed
 - New WinExe worker shares task ownership policy. Existing legacy task remains supported; disable and enable once to migrate. New tasks use worker, no console flash; uninstall still verifies exact path/principal before removal.
 - Atomic bounded local report (up to 48 samples over 7 days), CPU/RAM/system-drive free space with advisory recommendations on repeated high samples. No automatic deletion or app changes. Tests check history bounds, unknown readings and actual installed worker path/report.
 - 0dbce52 CI 46257500722 and CodeQL 46257500724 passed including 14 Windows integration tests, 13 Pester, installed UI launch, read-only power status and installer lifecycle. Real machine power changes remain unverified.
+
+## Quality gate coverage
+- cc929ce CI 46257856538 and CodeQL 46257856543 passed: 35 Core, 17 Windows and 13 Pester tests (65 total), installed WPF launch, uninstall and task lifecycle. GPU CSV parsing tested; physical NVIDIA hardware not available on CI.
+- CodeQL previously excluded UI; now explicitly compiles shipped WPF and worker during extraction. Add WPF, worker and Windows test projects to solution. Prevent closing desktop during confirmed operations. New full CI required.
+- Owner permits unsigned personal distribution; checksum verification remains. No automatic third-party app/service changes, no general rollback, no verified target speedup or unattended destructive operations.
