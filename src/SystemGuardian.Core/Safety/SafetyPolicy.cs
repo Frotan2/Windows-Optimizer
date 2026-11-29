@@ -83,10 +83,14 @@ public static class SafetyPolicy
         return ProtectedRegistryPaths.Any(p => path.StartsWith(p, StringComparison.OrdinalIgnoreCase));
     }
 
-    /// <summary>True if a directory name is a protected personal/important folder.</summary>
-    public static bool IsProtectedDirectory(string? name)
+    /// <summary>True if the path references a protected personal/important folder in any segment.</summary>
+    public static bool IsProtectedDirectory(string? path)
     {
-        if (string.IsNullOrWhiteSpace(name)) return false;
-        return ProtectedDirectoryNames.Contains(name.Trim());
+        if (string.IsNullOrWhiteSpace(path)) return false;
+        foreach (var segment in path.Split(new[] { '\\', '/' }, StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (ProtectedDirectoryNames.Contains(segment.Trim())) return true;
+        }
+        return false;
     }
 }

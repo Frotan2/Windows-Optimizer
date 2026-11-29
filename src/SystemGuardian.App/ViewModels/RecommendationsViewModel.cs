@@ -1,5 +1,6 @@
 using SystemGuardian.Core.Abstractions;
 using SystemGuardian.Core.Models;
+using SystemGuardian.Core.Monitoring;
 using SystemGuardian.Core.Safety;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -36,7 +37,7 @@ public partial class RecommendationsViewModel : ObservableObject
     [RelayCommand]
     private void Approve(Recommendation? rec)
     {
-        if (rec?.ProposedAction is null) return;
+        if (rec is null || rec.ProposedAction is null) return;
         // The safety engine re-validates; execution would route to the broker after
         // an explicit approval dialog (omitted here for brevity in the scaffold).
         var verdict = _safety.Evaluate(rec.ProposedAction);

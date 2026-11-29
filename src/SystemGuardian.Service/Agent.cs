@@ -2,6 +2,7 @@ using SystemGuardian.Core;
 using SystemGuardian.Core.Abstractions;
 using SystemGuardian.Core.Configuration;
 using SystemGuardian.Core.Models;
+using SystemGuardian.Core.Monitoring;
 using SystemGuardian.Core.Platform.Windows;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;

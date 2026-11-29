@@ -7,7 +7,7 @@ namespace SystemGuardian.Core.Platform.Windows;
 /// point. Best-effort and fully defensive: returns null when restore points are
 /// unavailable (e.g. Server Core, disabled, or non-admin).
 /// </summary>
-internal static class RestorePointHelper
+public static class RestorePointHelper
 {
     private const int BeginSystemChange = 100;
     private const int ModifySettings = 12;

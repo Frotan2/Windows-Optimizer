@@ -51,7 +51,7 @@ public sealed class SafetyEngine
             }
 
             if (key.Contains("path", StringComparison.OrdinalIgnoreCase)
-                && SafetyPolicy.IsProtectedDirectory(Path.GetFileName(value.TrimEnd('\\', '/'))))
+                && SafetyPolicy.IsProtectedDirectory(value.TrimEnd('\\', '/')))
             {
                 reasons.Add($"Path '{value}' is within a protected user directory.");
                 return Denied(plan, reasons);

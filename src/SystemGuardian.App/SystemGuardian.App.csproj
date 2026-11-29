@@ -9,7 +9,6 @@
     <WindowsPackageType>None</WindowsPackageType>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <ApplicationIcon>Assets\app.ico</ApplicationIcon>
     <Description>System Guardian desktop application (WinUI 3).</Description>
   </PropertyGroup>
 

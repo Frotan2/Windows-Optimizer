@@ -1,6 +1,7 @@
 using SystemGuardian.Core;
 using SystemGuardian.Core.Abstractions;
 using SystemGuardian.Core.Models;
+using SystemGuardian.Core.Monitoring;
 using SystemGuardian.Core.Platform.Windows;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -14,8 +15,8 @@ services.AddSystemGuardianCore(dataDir);
 services.AddWindowsPlatform();
 var sp = services.BuildServiceProvider();
 
-var args = args.ToList();
-var command = args.FirstOrDefault() ?? "audit";
+var argv = args.ToList();
+var command = argv.FirstOrDefault() ?? "audit";
 
 switch (command.ToLowerInvariant())
 {
