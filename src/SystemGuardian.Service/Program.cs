@@ -1,5 +1,6 @@
 using SystemGuardian.Core;
 using SystemGuardian.Core.Platform.Windows;
+using SystemGuardian.Service;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
