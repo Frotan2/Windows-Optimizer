@@ -1,0 +1,89 @@
+name: Publish tested personal installer
+on:
+  workflow_run:
+    workflows: [CI, CodeQL]
+    types: [completed]
+    branches: [main]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: personal-installer-${{ github.event.workflow_run.head_sha }}
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: ${{ github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_repository.full_name == github.repository }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TARGET_SHA: ${{ github.event.workflow_run.head_sha }}
+    steps:
+      # No checkout or execution of downloaded artifacts in the privileged job.
+      # Only a successful push run on this repository's current main is accepted.
+      - name: Verify exact main commit and both independent gates
+        id: gates
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$TARGET_SHA" =~ ^[0-9a-f]{40}$ ]]
+          current="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')"
+          if [[ "$current" != "$TARGET_SHA" ]]; then
+            echo "Commit is no longer main; nothing published."
+            echo 'ready=false' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          tag="personal-preview-$TARGET_SHA"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Immutable release already exists; nothing replaced."
+            echo 'ready=false' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          find_run() {
+            gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$1/runs?head_sha=$TARGET_SHA&branch=main&event=push&per_page=100" \
+              | jq -r --arg sha "$TARGET_SHA" --arg repo "$GITHUB_REPOSITORY" \
+                  '[.workflow_runs[] | select(.head_sha==$sha and .head_branch=="main" and .event=="push" and .head_repository.full_name==$repo)] | sort_by(.run_number,.run_attempt) | last | select(.status=="completed" and .conclusion=="success") | .id // empty'
+          }
+          ci="$(find_run ci.yml)"
+          codeql="$(find_run codeql.yml)"
+          if [[ -z "$ci" || -z "$codeql" ]]; then
+            echo "Both exact-commit gates are not yet successful; no release."
+            echo 'ready=false' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          [[ "$ci" =~ ^[0-9]+$ && "$codeql" =~ ^[0-9]+$ ]]
+          echo 'ready=true' >> "$GITHUB_OUTPUT"
+          echo "ci=$ci" >> "$GITHUB_OUTPUT"
+          echo "codeql=$codeql" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+      - name: Download exact successful CI package
+        if: steps.gates.outputs.ready == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          name: system-guardian-unsigned-preview-x64
+          path: package
+          github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
+          run-id: ${{ steps.gates.outputs.ci }}
+      - name: Verify checksum and publish immutable personal prerelease
+        if: steps.gates.outputs.ready == 'true'
+        env:
+          CI_RUN: ${{ steps.gates.outputs.ci }}
+          CODEQL_RUN: ${{ steps.gates.outputs.codeql }}
+          RELEASE_TAG: ${{ steps.gates.outputs.tag }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')" == "$TARGET_SHA" ]]
+          cd package
+          test -s SystemGuardian-Setup-x64.exe
+          test -s SHA256SUMS.txt
+          expected="$(tr -d '\r' < SHA256SUMS.txt | awk 'NF == 2 && $2 == "SystemGuardian-Setup-x64.exe" {print $1}')"
+          [[ "$expected" =~ ^[a-f0-9]{64}$ ]]
+          printf '%s  SystemGuardian-Setup-x64.exe\n' "$expected" | sha256sum --check
+          printf '# System Guardian personal Windows x64 installer\n\nSource commit: %s\n\nBuild, tests, install, uninstall and upgrade: %s/%s/actions/runs/%s\n\nCodeQL execution: %s/%s/actions/runs/%s\n\nUnsigned personal-use prerelease. No runtime SDK required. Do not bypass Windows security protections. Physical-machine testing and full autonomous optimization remain incomplete. All destructive or app changes require individual approval.\n' "$TARGET_SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$CI_RUN" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$CODEQL_RUN" > TEST-REPORT.md
+          gh release create "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --target "$TARGET_SHA" --prerelease \
+            --title "System Guardian personal installer ($TARGET_SHA)" --notes-file TEST-REPORT.md \
+            SystemGuardian-Setup-x64.exe SHA256SUMS.txt TEST-REPORT.md

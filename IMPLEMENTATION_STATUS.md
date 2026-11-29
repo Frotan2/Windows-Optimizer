@@ -75,3 +75,7 @@ Baseline 0e706d76: Core tests, static analysis, CodeQL and every C# build passed
 ## v0.5.1 integrated daily review (pending CI)
 - Verified 980904b CI 46261612771 (including actual 0.4.2 -> 0.5.0 upgrade preserving schedule and prior report), CodeQL 46261612702 succeeded. Artifact 15310238143.
 - Smart review combines measured CPU/RAM, drive space, bounded temp eligibility, supported startup and recovery status without mutation. New desktop history table and searchable observed installed-app inventory; no fabricated usage or removal recommendations. CLI and installer smoke exercise integrated review; regression tests cover unknown measurements, pressure and recovery priority. No auto-deletion or service changes.
+
+## Personal distribution gate
+- New main-only workflow_run publisher accepts CI and CodeQL successful push runs from this repository and exact current main SHA. It downloads only the matching CI artifact; validates the SHA-256; publishes one immutable prerelease with EXE, checksum, and evidence links. It does not execute artifacts or check out code in the write-enabled job. No publication from PRs; no signed or stable claim. A successful CI run is not proof of no CodeQL findings or physical compatibility.
+- Publication requires merge after exact head checks, plus successful main CI and CodeQL. No direct GitHub release creation/dispatch connector is available in the current session.
