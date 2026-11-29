@@ -27,7 +27,7 @@ public partial class RecommendationsViewModel : ObservableObject
     private async Task AnalyzeAsync()
     {
         Status = "Analyzing…";
-        var snap = await _hub.CollectAsync();
+        var snap = await Task.Run(() => _hub.CollectAsync());
         var protection = await App.Services.GetRequiredService<IPersistenceStore>().GetProtectionListAsync();
         var recs = await _decisions.AnalyzeAsync(snap, protection);
         Items.Clear();

@@ -28,6 +28,16 @@
 
             <InfoBar Title="Status" Message="{x:Bind ViewModel.StatusMessage, Mode=OneWay}" IsOpen="True" Severity="Informational" />
             <Button Content="Scan now" Command="{x:Bind ViewModel.RefreshCommand}" />
+            <TextBlock Text="Safe maintenance" Style="{StaticResource SubtitleTextBlockStyle}" />
+            <TextBlock Text="Open supported Windows controls to review and make changes yourself. This unsigned preview does not change system settings." TextWrapping="Wrap" />
+            <StackPanel Spacing="8">
+                <Button Content="Storage and Storage Sense" Tag="ms-settings:storagesense" Click="OpenWindowsSettings" />
+                <Button Content="Startup apps" Tag="ms-settings:startupapps" Click="OpenWindowsSettings" />
+                <Button Content="Installed apps" Tag="ms-settings:appsfeatures" Click="OpenWindowsSettings" />
+                <Button Content="Power and battery" Tag="ms-settings:powersleep" Click="OpenWindowsSettings" />
+                <Button Content="Windows Update" Tag="ms-settings:windowsupdate" Click="OpenWindowsSettings" />
+                <Button Content="Windows Security" Tag="windowsdefender:" Click="OpenWindowsSettings" />
+            </StackPanel>
         </StackPanel>
     </ScrollViewer>
 </Page>

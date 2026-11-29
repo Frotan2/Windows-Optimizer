@@ -9,7 +9,7 @@ function Run-Checked($file, $arguments) {
 }
 Run-Checked $setup @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',('/DIR="' + $dest + '"'))
 try {
-    $cli = Join-Path $dest 'cli\SystemGuardian.Cli.exe'
+    $cli = Join-Path $dest 'cli\guardian.exe'
     $app = Join-Path $dest 'app\SystemGuardian.exe'
     if (-not (Test-Path $app) -or -not (Test-Path $cli)) { throw 'Missing installed application files.' }
     & $cli audit

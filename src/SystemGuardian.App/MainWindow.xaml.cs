@@ -31,8 +31,4 @@ public sealed partial class MainWindow : Window
 
     private void ThemeButton_Click(object sender, RoutedEventArgs e) => Theme.Toggle(this);
 
-    private void EmergencyStop_Click(object sender, RoutedEventArgs e)
-    {
-        ((Button)sender).Content = "Audit-only — no mutations enabled";
-    }
 }

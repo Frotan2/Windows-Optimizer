@@ -19,4 +19,5 @@ var host = Host.CreateDefaultBuilder(args)
     })
     .Build();
 
+await host.Services.GetRequiredService<SystemGuardian.Core.Abstractions.IPersistenceStore>().InitializeAsync();
 await host.RunAsync();

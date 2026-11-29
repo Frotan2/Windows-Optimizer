@@ -10,3 +10,10 @@ Baseline 0e706d76: Core tests, static analysis, CodeQL and every C# build passed
 - Fresh CI and installation evidence; interactive WinUI test on clean Windows; actual target hardware and resource budgets.
 - Background automation, real emergency stop across processes, authenticated broker, verified inverse operations and rollback, safe cleanup, performance profiles, hardware telemetry, signed update chain.
 - Do not present the preview as a full optimizer or signed stable product. No physical laptop changes authorized by this repository work.
+
+## Runtime usability increment (pending CI)
+- Use actual guardian.exe assembly name; corrected PowerShell environment variable syntax in build script.
+- Initialize SQLite before app/CLI/service operations; keep window reference alive.
+- Safe Windows Settings shortcuts for storage, startup, apps, power, updates and security.
+- Scan on worker thread; live sampling limited to metrics, non-overlapping, every 15 seconds; unavailable readings labeled instead of claiming zero or normal thermals.
+- The preview does not have an emergency-stop button because it does not ship an execution engine.

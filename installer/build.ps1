@@ -3,7 +3,7 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 Push-Location $root
 try {
-    $iscc = Join-Path {env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
+    $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
     if (-not (Test-Path -LiteralPath $iscc)) {
         $cmd = Get-Command ISCC.exe -ErrorAction SilentlyContinue
         if ($cmd) { $iscc = $cmd.Source }
@@ -18,7 +18,7 @@ try {
         dotnet publish $project -c Release -r win-x64 --self-contained true -o "installer/publish/$component"
         if ($LASTEXITCODE -ne 0) { throw "Publish failed: $component" }
     }
-    foreach ($file in @('installer/publish/app/SystemGuardian.exe','installer/publish/cli/SystemGuardian.Cli.exe')) {
+    foreach ($file in @('installer/publish/app/SystemGuardian.exe','installer/publish/cli/guardian.exe')) {
         if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { throw "Missing $file" }
     }
     & $iscc installer/SystemGuardian.iss

@@ -12,6 +12,8 @@ public partial class App : Application
 {
     public static IServiceProvider Services { get; private set; } = null!;
 
+    private MainWindow? _window;
+
     public App()
     {
         InitializeComponent();
@@ -37,7 +39,8 @@ public partial class App : Application
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
-        var window = new MainWindow();
-        window.Activate();
+        Services.GetRequiredService<IPersistenceStore>().InitializeAsync().GetAwaiter().GetResult();
+        _window = new MainWindow();
+        _window.Activate();
     }
 }

@@ -19,15 +19,26 @@ public sealed partial class DashboardPage : Page
 
     public System.Collections.Generic.List<StatCard> Cards { get; private set; } = new();
 
+    private async void OpenWindowsSettings(object sender, Microsoft.UI.Xaml.RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string uri }) return;
+        try
+        {
+            if (!await Windows.System.Launcher.LaunchUriAsync(new Uri(uri)))
+                ViewModel.StatusMessage = "Windows could not open this settings page.";
+        }
+        catch (Exception ex) { ViewModel.StatusMessage = "Could not open settings: " + ex.Message; }
+    }
+
     private void BindCards()
     {
         Cards = new()
         {
-            new("CPU usage", $"{ViewModel.CpuPercent}%"),
-            new("RAM usage", $"{ViewModel.RamPercent}%"),
-            new("Disk free", $"{ViewModel.DiskFreePercent}%"),
+            new("CPU usage", ViewModel.CpuPercent),
+            new("RAM usage", ViewModel.RamPercent),
+            new("Disk free", ViewModel.DiskFreePercent),
             new("Battery", ViewModel.Battery),
-            new("Active profile", ViewModel.ActiveProfile),
+            new("Preferred profile", ViewModel.ActiveProfile),
             new("Last scan", ViewModel.LastScan == DateTimeOffset.MinValue ? "—" : ViewModel.LastScan.ToString("t"))
         };
         Bindings.Update();

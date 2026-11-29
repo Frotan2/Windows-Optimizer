@@ -13,7 +13,8 @@ var services = new ServiceCollection();
 services.AddLogging(b => b.AddConsole().SetMinimumLevel(LogLevel.Information));
 services.AddSystemGuardianCore(dataDir);
 services.AddWindowsPlatform();
-var sp = services.BuildServiceProvider();
+await using var sp = services.BuildServiceProvider();
+await sp.GetRequiredService<IPersistenceStore>().InitializeAsync();
 
 var argv = args.ToList();
 var command = argv.FirstOrDefault() ?? "audit";
@@ -43,7 +44,7 @@ static async Task AuditAsync(IServiceProvider sp)
     var snap = await hub.CollectAsync();
     Console.WriteLine($"CPU={snap.Numeric(MetricKind.CpuUsagePercent)}% RAM={snap.Numeric(MetricKind.RamUsedPercent)}% " +
                       $"Processes={snap.Processes.Count} Startup={snap.StartupItems.Count} Apps={snap.InstalledApps.Count}");
-    Console.WriteLine($"Security: Defender={snap.Security.DefenderEnabled} Firewall={snap.Security.FirewallOn} UAC={snap.Security.UacEnabled}");
+    Console.WriteLine("Security status: open Windows Security for authoritative information; this preview does not certify protection.");
 }
 
 static async Task RecommendAsync(IServiceProvider sp)
@@ -64,7 +65,7 @@ static async Task CleanupPreviewAsync(IServiceProvider sp)
     var platform = sp.GetRequiredService<IPlatformAdapter>();
     var bytes = await platform.EstimateTempBytesAsync(TimeSpan.FromDays(14));
     Console.WriteLine($"Eligible temporary files (>.tmp/.temp, >14d, writable): {bytes / 1_048_576.0:0.00} MB");
-    Console.WriteLine("Run the PowerShell module Remove-GuardianTempFiles -WhatIf for a full preview.");
+    Console.WriteLine("Preview only. Use Windows Settings > System > Storage for cleanup.");
 }
 
 static void ShowSafetyPolicy()
