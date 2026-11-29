@@ -1,3 +1,5 @@
+using SystemGuardian.Core.Models;
+
 namespace SystemGuardian.Core.Safety;
 
 /// <summary>Outcome of a safety evaluation.</summary>

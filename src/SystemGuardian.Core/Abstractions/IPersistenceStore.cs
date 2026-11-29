@@ -1,3 +1,4 @@
+using SystemGuardian.Core.Configuration;
 using SystemGuardian.Core.Models;
 
 namespace SystemGuardian.Core.Abstractions;
