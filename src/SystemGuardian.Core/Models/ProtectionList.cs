@@ -6,11 +6,14 @@ namespace SystemGuardian.Core.Models;
 /// </summary>
 public sealed record ProtectionList
 {
-    public IReadOnlySet<string> AppNames { get; init; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-    public IReadOnlySet<string> ProcessNames { get; init; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-    public IReadOnlySet<string> ServiceNames { get; init; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-    public IReadOnlySet<string> FolderPaths { get; init; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-    public IReadOnlySet<string> DevEnvironments { get; init; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    // HashSet<string> (not IReadOnlySet<string>): System.Text.Json on .NET 8
+    // cannot deserialize into IReadOnlySet<T>, and these lists round-trip
+    // through the SQLite settings store.
+    public HashSet<string> AppNames { get; init; } = new(StringComparer.OrdinalIgnoreCase);
+    public HashSet<string> ProcessNames { get; init; } = new(StringComparer.OrdinalIgnoreCase);
+    public HashSet<string> ServiceNames { get; init; } = new(StringComparer.OrdinalIgnoreCase);
+    public HashSet<string> FolderPaths { get; init; } = new(StringComparer.OrdinalIgnoreCase);
+    public HashSet<string> DevEnvironments { get; init; } = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Returns true if the given identifier is protected in any dimension.</summary>
     public bool IsProtected(string? value, StringComparison comparison = StringComparison.OrdinalIgnoreCase)

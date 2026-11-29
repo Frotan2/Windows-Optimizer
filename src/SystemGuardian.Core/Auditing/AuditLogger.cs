@@ -53,10 +53,11 @@ public sealed class AuditLogger : IAsyncDisposable
         try
         {
             var sequence = _nextSequence++;
+            var now = DateTimeOffset.UtcNow;
             var prevHash = _records.Count == 0 ? HashChain.GenesisHash : _records[^1].Hash;
             var dataJson = System.Text.Json.JsonSerializer.Serialize(data);
-            var hash = HashChain.ComputeHash(sequence, DateTimeOffset.UtcNow, actor ?? "system", kind, approvalId, dataJson, prevHash);
-            var record = AuditRecord.Create(sequence, kind, data, actor ?? "system", approvalId, prevHash, hash);
+            var hash = HashChain.ComputeHash(sequence, now, actor ?? "system", kind, approvalId, dataJson, prevHash);
+            var record = AuditRecord.Create(sequence, now, kind, data, actor ?? "system", approvalId, prevHash, hash);
             _records.Add(record);
             await File.AppendAllLinesAsync(_path, new[] { System.Text.Json.JsonSerializer.Serialize(record) }).ConfigureAwait(false);
             _logger.LogInformation("Audit[{Seq}] {Kind} actor={Actor}", sequence, kind, actor);

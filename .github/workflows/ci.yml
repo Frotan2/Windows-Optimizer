@@ -76,11 +76,18 @@ jobs:
             $body += "No failed-test markers found in test.log. The test host may have crashed or the output format changed — inspect the uploaded `test.log` artifact."
           }
           $body += "`nFull log: see the `core-test-results` artifact (test.log + TRX)."
-          $payload = @{ body = $body } | ConvertTo-Json -Compress
-          Invoke-RestMethod -Uri "https://api.github.com/repos/$env:GITHUB_REPOSITORY/issues/$prNumber/comments" `
-            -Method Post -Headers @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/vnd.github+json" } `
-            -Body $payload -ContentType 'application/json' | Out-Null
-          Write-Output "Posted failure digest to PR #$prNumber."
+          $tmp = [System.IO.Path]::GetTempFileName()
+          try {
+            [System.IO.File]::WriteAllText($tmp, ($body | ConvertTo-Json -Compress))
+            & curl.exe -sS -f -X POST "https://api.github.com/repos/$env:GITHUB_REPOSITORY/issues/$prNumber/comments" `
+              -H "Authorization: Bearer $env:GITHUB_TOKEN" -H "Accept: application/vnd.github+json" `
+              -H "Content-Type: application/json" --data-binary "@$tmp"
+            if ($LASTEXITCODE -ne 0) {
+              Write-Output "::warning::Failed to post digest to PR #$prNumber (curl exit $LASTEXITCODE)."
+            } else {
+              Write-Output "Posted failure digest to PR #$prNumber."
+            }
+          } finally { Remove-Item $tmp -ErrorAction SilentlyContinue }
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@v4
@@ -103,64 +110,56 @@ jobs:
       - name: Build platform-independent core
         shell: pwsh
         run: |
-          . .github/scripts/Emit-BuildErrors.ps1
           dotnet build src/SystemGuardian.Core -c Release --nologo 2>&1 | Tee-Object -FilePath build-core.log
           $code = $LASTEXITCODE
-          if ($code -ne 0) { Emit-BuildErrors build-core.log }
+          if ($code -ne 0) { & .github/scripts/Emit-BuildErrors.ps1 build-core.log }
           exit $code
       - name: Build Windows platform layer
         shell: pwsh
         run: |
-          . .github/scripts/Emit-BuildErrors.ps1
           dotnet build src/SystemGuardian.Platform.Windows -c Release --nologo 2>&1 | Tee-Object -FilePath build-platform.log
           $code = $LASTEXITCODE
-          if ($code -ne 0) { Emit-BuildErrors build-platform.log }
+          if ($code -ne 0) { & .github/scripts/Emit-BuildErrors.ps1 build-platform.log }
           exit $code
       - name: Build privilege broker
         shell: pwsh
         run: |
-          . .github/scripts/Emit-BuildErrors.ps1
           dotnet build src/SystemGuardian.PrivilegeBroker -c Release --nologo 2>&1 | Tee-Object -FilePath build-broker.log
           $code = $LASTEXITCODE
-          if ($code -ne 0) { Emit-BuildErrors build-broker.log }
+          if ($code -ne 0) { & .github/scripts/Emit-BuildErrors.ps1 build-broker.log }
           exit $code
       - name: Build background agent
         shell: pwsh
         run: |
-          . .github/scripts/Emit-BuildErrors.ps1
           dotnet build src/SystemGuardian.Service -c Release --nologo 2>&1 | Tee-Object -FilePath build-service.log
           $code = $LASTEXITCODE
-          if ($code -ne 0) { Emit-BuildErrors build-service.log }
+          if ($code -ne 0) { & .github/scripts/Emit-BuildErrors.ps1 build-service.log }
           exit $code
       - name: Build CLI
         shell: pwsh
         run: |
-          . .github/scripts/Emit-BuildErrors.ps1
           dotnet build src/SystemGuardian.Cli -c Release --nologo 2>&1 | Tee-Object -FilePath build-cli.log
           $code = $LASTEXITCODE
-          if ($code -ne 0) { Emit-BuildErrors build-cli.log }
+          if ($code -ne 0) { & .github/scripts/Emit-BuildErrors.ps1 build-cli.log }
           exit $code
       - name: Build WinUI app (warnings as errors)
         shell: pwsh
         run: |
-          . .github/scripts/Emit-BuildErrors.ps1
           dotnet build src/SystemGuardian.App -c Release --nologo /p:TreatWarningsAsErrors=true 2>&1 | Tee-Object -FilePath build-app.log
           $code = $LASTEXITCODE
-          if ($code -ne 0) { Emit-BuildErrors build-app.log }
+          if ($code -ne 0) { & .github/scripts/Emit-BuildErrors.ps1 build-app.log }
           exit $code
       - name: Run Pester (PowerShell module)
         shell: pwsh
         run: |
-          . .github/scripts/Emit-BuildErrors.ps1
           Install-Module Pester -Force -SkipPublisherCheck -Scope CurrentUser
           Invoke-Pester tests/SystemGuardian.Tests -CI -Output Detailed 2>&1 | Tee-Object -FilePath pester.log
           $code = $LASTEXITCODE
-          if ($code -ne 0) { Emit-BuildErrors pester.log }
+          if ($code -ne 0) { & .github/scripts/Emit-BuildErrors.ps1 pester.log }
           exit $code
       - name: Build self-contained Setup.exe (Inno Setup)
         shell: pwsh
         run: |
-          . .github/scripts/Emit-BuildErrors.ps1
           choco install innosetup -y --no-progress --accept-license | Out-Null
           if ($LASTEXITCODE -ne 0) {
             Write-Output "::warning::Inno Setup unavailable via choco; skipping Setup.exe build."
@@ -175,14 +174,14 @@ jobs:
             }
           }
           dotnet publish src/SystemGuardian.App -c Release -r win-x64 --self-contained false -o installer/publish/app 2>&1 | Tee-Object -FilePath publish-app.log
-          if ($LASTEXITCODE -ne 0) { Emit-BuildErrors publish-app.log; exit $LASTEXITCODE }
+          if ($LASTEXITCODE -ne 0) { & .github/scripts/Emit-BuildErrors.ps1 publish-app.log; exit $LASTEXITCODE }
           dotnet publish src/SystemGuardian.PrivilegeBroker -c Release -r win-x64 --self-contained false -o installer/publish/broker 2>&1 | Tee-Object -FilePath publish-broker.log
-          if ($LASTEXITCODE -ne 0) { Emit-BuildErrors publish-broker.log; exit $LASTEXITCODE }
+          if ($LASTEXITCODE -ne 0) { & .github/scripts/Emit-BuildErrors.ps1 publish-broker.log; exit $LASTEXITCODE }
           dotnet publish src/SystemGuardian.Service -c Release -r win-x64 --self-contained false -o installer/publish/service 2>&1 | Tee-Object -FilePath publish-service.log
-          if ($LASTEXITCODE -ne 0) { Emit-BuildErrors publish-service.log; exit $LASTEXITCODE }
+          if ($LASTEXITCODE -ne 0) { & .github/scripts/Emit-BuildErrors.ps1 publish-service.log; exit $LASTEXITCODE }
           & $iscc installer/SystemGuardian.iss 2>&1 | Tee-Object -FilePath installer-dist.log
           $code = $LASTEXITCODE
-          if ($code -ne 0) { Emit-BuildErrors installer-dist.log; exit $code }
+          if ($code -ne 0) { & .github/scripts/Emit-BuildErrors.ps1 installer-dist.log; exit $code }
           $setup = Get-ChildItem installer/dist/*.exe -ErrorAction SilentlyContinue | Select-Object -First 1
           if ($setup) {
             Write-Output "::notice::Setup.exe built: $($setup.Name) ($([math]::Round($setup.Length / 1MB, 1)) MB)"
@@ -207,11 +206,18 @@ jobs:
             }
           }
           $body += "Full logs: see the `windows-build-logs` artifact."
-          $payload = @{ body = $body } | ConvertTo-Json -Compress
-          Invoke-RestMethod -Uri "https://api.github.com/repos/$env:GITHUB_REPOSITORY/issues/$prNumber/comments" `
-            -Method Post -Headers @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/vnd.github+json" } `
-            -Body $payload -ContentType 'application/json' | Out-Null
-          Write-Output "Posted failure digest to PR #$prNumber."
+          $tmp = [System.IO.Path]::GetTempFileName()
+          try {
+            [System.IO.File]::WriteAllText($tmp, ($body | ConvertTo-Json -Compress))
+            & curl.exe -sS -f -X POST "https://api.github.com/repos/$env:GITHUB_REPOSITORY/issues/$prNumber/comments" `
+              -H "Authorization: Bearer $env:GITHUB_TOKEN" -H "Accept: application/vnd.github+json" `
+              -H "Content-Type: application/json" --data-binary "@$tmp"
+            if ($LASTEXITCODE -ne 0) {
+              Write-Output "::warning::Failed to post digest to PR #$prNumber (curl exit $LASTEXITCODE)."
+            } else {
+              Write-Output "Posted failure digest to PR #$prNumber."
+            }
+          } finally { Remove-Item $tmp -ErrorAction SilentlyContinue }
       - name: Upload build & Pester logs
         if: always()
         uses: actions/upload-artifact@v4

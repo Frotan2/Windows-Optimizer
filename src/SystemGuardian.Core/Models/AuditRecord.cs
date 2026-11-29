@@ -19,10 +19,11 @@ public sealed record AuditRecord
     /// <summary>Hash of this record's canonical form.</summary>
     public string Hash { get; init; } = string.Empty;
 
-    public static AuditRecord Create(long sequence, string kind, object data, string actor, string? approvalId, string previousHash, string hash) =>
+    public static AuditRecord Create(long sequence, DateTimeOffset timestamp, string kind, object data, string actor, string? approvalId, string previousHash, string hash) =>
         new()
         {
             Sequence = sequence,
+            Timestamp = timestamp,
             Kind = kind,
             DataJson = System.Text.Json.JsonSerializer.Serialize(data),
             Actor = actor,
