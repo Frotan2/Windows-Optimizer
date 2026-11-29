@@ -153,12 +153,14 @@ jobs:
             & .github/scripts/Emit-BuildErrors.ps1 build-app.log
             # The XamlCompiler writes diagnostics to obj output.json, not the
             # build log; dump any error-bearing content from the obj folder.
-            $objDir = 'obj\Release\net8.0-windows10.0.19041.0'
+            $objDir = 'src\SystemGuardian.App\obj\Release\net8.0-windows10.0.19041.0'
             if (Test-Path $objDir) {
               Get-ChildItem $objDir -File -ErrorAction SilentlyContinue | ForEach-Object {
-                $hits = Select-String -Path $_.FullName -Pattern '(?i)\berror\b|xls[0-9]+|exception' -ErrorAction SilentlyContinue
-                foreach ($h in ($hits | Select-Object -First 10)) {
-                  Write-Output "::error::XamlCompilerDiag[$($_.Name)]: $($h.Line.Trim())"
+                $hits = Select-String -Path $_.FullName -Pattern '(?i)\berror\b|xls[0-9]+|exception|message' -ErrorAction SilentlyContinue
+                foreach ($h in ($hits | Select-Object -First 8)) {
+                  $line = $h.Line.Trim()
+                  if ($line.Length -gt 300) { $line = $line.Substring(0, 300) + '...' }
+                  Write-Output "::error::XamlCompilerDiag[$($_.Name)]: $line"
                 }
               }
             }
