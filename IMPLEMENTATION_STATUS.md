@@ -71,3 +71,7 @@ Baseline 0e706d76: Core tests, static analysis, CodeQL and every C# build passed
 
 ## Durable distribution
 - Manual Release preview workflow now requires all CI and upgrade jobs, exact main-commit CodeQL success, exact package checksum, unique non-overwriting prerelease tag; release write permission isolated to manual publish job on main. The owner accepts unsigned builds. No stable release is claimed, no workflow has been dispatched, and main has not been merged in this increment.
+
+## v0.5.1 integrated daily review (pending CI)
+- Verified 980904b CI 46261612771 (including actual 0.4.2 -> 0.5.0 upgrade preserving schedule and prior report), CodeQL 46261612702 succeeded. Artifact 15310238143.
+- Smart review combines measured CPU/RAM, drive space, bounded temp eligibility, supported startup and recovery status without mutation. New desktop history table and searchable observed installed-app inventory; no fabricated usage or removal recommendations. CLI and installer smoke exercise integrated review; regression tests cover unknown measurements, pressure and recovery priority. No auto-deletion or service changes.

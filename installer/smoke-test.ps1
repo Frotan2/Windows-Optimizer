@@ -39,6 +39,9 @@ try {
         }
         $ui.Dispose()
     }
+    $review = (& $cli smart-review) | ConvertFrom-Json
+    if ($LASTEXITCODE -ne 0 -or $null -eq $review.Timestamp -or $review.Findings.Count -lt 1) { throw 'Installed smart review failed.' }
+    Write-Host "Installed smart review produced $($review.Findings.Count) evidence-based findings."
     & $cli startup-status
     if ($LASTEXITCODE -ne 0) { throw 'Startup inventory failed.' }
     & $cli power-status

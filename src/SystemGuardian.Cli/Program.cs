@@ -18,6 +18,10 @@ try
         case "disable-audit": ScheduledAudit.Disable(); return;
         case "audit-status": ScheduledAudit.Status(); return;
         case "safety-policy": ShowSafetyPolicy(); return;
+        case "smart-review":
+            using (var platform = new WindowsPlatformAdapter(Microsoft.Extensions.Logging.Abstractions.NullLogger<WindowsPlatformAdapter>.Instance))
+                Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(await SmartReview.CollectAsync(platform)));
+            return;
         case "startup-status":
             foreach (var entry in new StartupManager().List()) Console.WriteLine($"{entry.Name}: {entry.State}");
             return;

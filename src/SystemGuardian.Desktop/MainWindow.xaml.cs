@@ -17,6 +17,7 @@ public partial class MainWindow : Window
     private readonly SafeTempCleaner _cleaner = new();
     private readonly PowerPlanManager _power = new();
     private readonly StartupManager _startup = new();
+    private IReadOnlyList<AppInventoryItem> _apps = Array.Empty<AppInventoryItem>();
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(15) };
     private TempCleanupPreview? _preview;
     private bool _refreshing, _busy, _closed;
@@ -30,6 +31,64 @@ public partial class MainWindow : Window
         _timer.Tick += async (_, _) => await RefreshAsync(false);
         Closing += (_, e) => { if (_busy) { e.Cancel = true; Status.Text = "An operation is in progress. Close after its result is displayed."; } };
         Closed += (_, _) => { _closed = true; _timer.Stop(); };
+    }
+
+    private async void SmartReview_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy) return;
+        _busy = true; ReviewSummary.Text = "Review in progress..."; ReviewFindings.ItemsSource = null;
+        try
+        {
+            var review = await Task.Run(() => SmartReview.CollectAsync(_platform));
+            ReviewFindings.ItemsSource = review.Findings;
+            ReviewSummary.Text = $"Review complete at {review.Timestamp.LocalDateTime:t}. {review.Findings.Count} findings. No system changes made.";
+        }
+        catch (Exception ex) { ReviewSummary.Text = "Review failed: " + ex.Message; }
+        finally { _busy = false; }
+    }
+
+    private void History_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy) return;
+        try
+        {
+            var report = AuditHistory.Read(Path.Combine(DataDir, "scheduled-audit.json"));
+            if (report is null) { HistorySummary.Text = "No report yet. Enable optional audits in Automation."; HistoryGrid.ItemsSource = null; return; }
+            string P(double? v, string unit) => v.HasValue ? $"{v.Value:0.0}{unit}" : "Unavailable";
+            HistoryGrid.ItemsSource = (report.History ?? Array.Empty<LocalAuditSample>()).OrderByDescending(s => s.Timestamp).Take(48)
+                .Select(s => new { LocalTime = s.Timestamp.LocalDateTime.ToString("g"), Cpu = P(s.CpuPercent, "%"), Ram = P(s.RamPercent, "%"), Free = P(s.DiskFreeGiB, " GiB") }).ToArray();
+            HistorySummary.Text = $"Last audit: {report.Timestamp.LocalDateTime:g}\n" + string.Join("\n", report.Recommendations ?? Array.Empty<string>());
+        }
+        catch (Exception ex) { HistorySummary.Text = "History unavailable: " + ex.Message; HistoryGrid.ItemsSource = null; }
+    }
+
+    private async void Apps_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy) return;
+        _busy = true; AppsStatus.Text = "Reading installed entries...";
+        try
+        {
+            _apps = await Task.Run(() => _platform.CollectInstalledAppsAsync());
+            ShowApps();
+        }
+        catch (Exception ex) { AppsStatus.Text = "Inventory unavailable: " + ex.Message; }
+        finally { _busy = false; }
+    }
+
+    private void AppFilter_Changed(object sender, TextChangedEventArgs e)
+    {
+        if (AppsGrid is not null && AppsStatus is not null) ShowApps();
+    }
+
+    private void ShowApps()
+    {
+        var filter = AppFilter.Text.Trim();
+        var rows = _apps.Where(a => a.DisplayName.Contains(filter, StringComparison.OrdinalIgnoreCase) ||
+            (a.Publisher?.Contains(filter, StringComparison.OrdinalIgnoreCase) ?? false)).OrderBy(a => a.DisplayName).Take(1000)
+            .Select(a => new { Name = a.DisplayName, Publisher = a.Publisher ?? "Unknown", Version = a.Version ?? "Unknown",
+                Size = a.SizeBytes is >= 0 ? $"{a.SizeBytes.Value / 1048576.0:N1} MiB" : "Unknown" }).ToArray();
+        AppsGrid.ItemsSource = rows;
+        AppsStatus.Text = $"{rows.Length} displayed of {_apps.Count} observed entries. Inventory may be incomplete; no removal recommendation is inferred.";
     }
 
     private async void Refresh_Click(object sender, RoutedEventArgs e) => await RefreshAsync(true);

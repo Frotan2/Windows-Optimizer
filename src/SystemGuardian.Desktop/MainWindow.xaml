@@ -2,12 +2,26 @@
   <DockPanel Margin="22">
     <Border DockPanel.Dock="Top" Background="#162D40" CornerRadius="12" Padding="20" Margin="0,0,0,14">
       <Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-        <StackPanel><TextBlock Text="SYSTEM GUARDIAN" Foreground="White" FontSize="25" FontWeight="Bold"/><TextBlock Text="Local maintenance • Personal edition • 0.5.0 preview" Foreground="#C1D9DD" Margin="0,5,0,0"/></StackPanel>
+        <StackPanel><TextBlock Text="SYSTEM GUARDIAN" Foreground="White" FontSize="25" FontWeight="Bold"/><TextBlock Text="Local maintenance • Personal edition • 0.5.1 preview" Foreground="#C1D9DD" Margin="0,5,0,0"/></StackPanel>
         <Button Grid.Column="1" Content="Refresh" Click="Refresh_Click" VerticalAlignment="Center"/>
       </Grid>
     </Border>
     <Border DockPanel.Dock="Bottom" Padding="10" Background="#E5EEEF" CornerRadius="6" Margin="0,12,0,0"><TextBlock x:Name="Status" Text="Ready. No automatic system changes."/></Border>
-    <TabControl Background="#F3F6F9" BorderThickness="0" Padding="0,12,0,0">
+    <TabControl x:Name="Sections" Background="#F3F6F9" BorderThickness="0" Padding="0,12,0,0">
+      <TabItem Header="Smart review">
+        <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="10">
+          <TextBlock Text="Daily maintenance" Style="{StaticResource Section}"/>
+          <TextBlock Text="One local review of measured resource use, available storage, supported temporary files, startup registrations and pending recovery. Nothing is changed without your individual confirmation." Margin="0,0,0,12"/>
+          <WrapPanel><Button Content="Run smart review" Click="SmartReview_Click" AutomationProperties.AutomationId="RunSmartReview"/><Button Content="Scheduled history" Click="History_Click"/><Button Content="Storage settings" Tag="ms-settings:storagesense" Click="Settings_Click"/></WrapPanel>
+          <TextBlock x:Name="ReviewSummary" Text="Run a review to see measured findings." Margin="0,0,0,10" AutomationProperties.AutomationId="ReviewSummary"/>
+          <ItemsControl x:Name="ReviewFindings"><ItemsControl.ItemTemplate><DataTemplate><Border Style="{StaticResource Card}"><StackPanel><TextBlock Text="{Binding Area}" FontSize="18" FontWeight="SemiBold"/><TextBlock Text="{Binding Evidence}" Margin="0,7"/><TextBlock Text="{Binding NextStep}" Foreground="{StaticResource Accent}"/></StackPanel></Border></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
+          <TextBlock Text="Local scheduled history" Style="{StaticResource Section}"/>
+          <TextBlock x:Name="HistorySummary" Text="No history loaded." Margin="0,0,0,10"/>
+          <DataGrid x:Name="HistoryGrid" IsReadOnly="True" AutoGenerateColumns="False" Height="200" CanUserAddRows="False">
+            <DataGrid.Columns><DataGridTextColumn Header="Local time" Binding="{Binding LocalTime}"/><DataGridTextColumn Header="CPU" Binding="{Binding Cpu}"/><DataGridTextColumn Header="RAM" Binding="{Binding Ram}"/><DataGridTextColumn Header="Drive free" Binding="{Binding Free}"/></DataGrid.Columns>
+          </DataGrid>
+        </StackPanel></ScrollViewer>
+      </TabItem>
       <TabItem Header="Overview">
         <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="10">
           <TextBlock Text="System overview" Style="{StaticResource Section}"/>
@@ -37,6 +51,18 @@
           <ItemsControl x:Name="Recommendations"><ItemsControl.ItemTemplate><DataTemplate><Border Style="{StaticResource Card}"><StackPanel><TextBlock Text="{Binding Title}" FontSize="18" FontWeight="SemiBold"/><TextBlock Text="{Binding Description}" Margin="0,7"/><TextBlock Text="{Binding Reason}" Margin="0,0,0,7"/><TextBlock Text="{Binding SafeAlternative}" Foreground="{StaticResource Accent}"/></StackPanel></Border></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
           <TextBlock Text="Review using Windows" Style="{StaticResource Section}"/>
           <WrapPanel><Button Content="Startup apps" Tag="ms-settings:startupapps" Click="Settings_Click"/><Button Content="Installed apps" Tag="ms-settings:appsfeatures" Click="Settings_Click"/><Button Content="Windows Security" Tag="windowsdefender:" Click="Settings_Click"/><Button Content="Windows Update" Tag="ms-settings:windowsupdate" Click="Settings_Click"/></WrapPanel>
+        </StackPanel></ScrollViewer>
+      </TabItem>
+      <TabItem Header="Applications">
+        <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="10">
+          <TextBlock Text="Installed application inventory" Style="{StaticResource Section}"/>
+          <TextBlock Text="Observed registry entries, not a complete Store inventory. Size is publisher-reported when available. No application is marked unnecessary or removed automatically." Margin="0,0,0,12"/>
+          <WrapPanel><Button Content="Refresh applications" Click="Apps_Click"/><Button Content="Windows Installed apps" Tag="ms-settings:appsfeatures" Click="Settings_Click"/></WrapPanel>
+          <TextBox x:Name="AppFilter" TextChanged="AppFilter_Changed" Margin="0,0,0,10" AutomationProperties.Name="Filter installed applications"/>
+          <DataGrid x:Name="AppsGrid" IsReadOnly="True" CanUserAddRows="False" AutoGenerateColumns="False" Height="360">
+            <DataGrid.Columns><DataGridTextColumn Header="Application" Binding="{Binding Name}" Width="2*"/><DataGridTextColumn Header="Publisher" Binding="{Binding Publisher}" Width="*"/><DataGridTextColumn Header="Version" Binding="{Binding Version}" Width="*"/><DataGridTextColumn Header="Reported size" Binding="{Binding Size}" Width="*"/></DataGrid.Columns>
+          </DataGrid>
+          <TextBlock x:Name="AppsStatus" Text="Select Refresh applications." Margin="0,10"/>
         </StackPanel></ScrollViewer>
       </TabItem>
       <TabItem Header="Startup">
