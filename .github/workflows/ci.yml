@@ -142,6 +142,22 @@ jobs:
           $code = $LASTEXITCODE
           if ($code -ne 0) { & .github/scripts/Emit-BuildErrors.ps1 build-cli.log }
           exit $code
+      - name: Provide System.Security.Permissions to the XAML compiler task
+        shell: pwsh
+        run: |
+          # The in-process CompileXaml task (Microsoft.UI.Xaml.Markup.Compiler.dll)
+          # needs System.Security.Permissions 6.0.0.0, which MSBuild's task load
+          # context does not resolve from project package references. Copy the
+          # assembly next to the task assembly so the resolver finds it.
+          $sp = Get-ChildItem "$env:USERPROFILE\.nuget\packages\system.security.permissions" -Recurse -Filter System.Security.Permissions.dll -ErrorAction SilentlyContinue |
+            Where-Object { $_.FullName -match '\\lib\\net6\.0\\' } | Select-Object -First 1
+          if ($sp) {
+            $taskDir = "$env:USERPROFILE\.nuget\packages\microsoft.windowsappsdk\1.6.240829007\tools\net6.0"
+            Copy-Item $sp.FullName $taskDir -Force
+            Write-Output "Copied System.Security.Permissions.dll to $taskDir"
+          } else {
+            Write-Output "::warning::System.Security.Permissions.dll not found in the NuGet cache."
+          }
       - name: Build WinUI app (warnings as errors)
         shell: pwsh
         run: |
