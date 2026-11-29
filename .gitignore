@@ -14,6 +14,8 @@ coverage.*
 
 # Logs / local data produced when the app runs
 SystemGuardian/
+# The PowerShell module source lives under modules/SystemGuardian and must ship.
+!modules/SystemGuardian/
 AppData/
 *.log
 history.jsonl
