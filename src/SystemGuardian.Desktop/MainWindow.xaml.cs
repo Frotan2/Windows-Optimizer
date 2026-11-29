@@ -15,6 +15,7 @@ public partial class MainWindow : Window
 {
     private readonly WindowsPlatformAdapter _platform = new(NullLogger<WindowsPlatformAdapter>.Instance);
     private readonly SafeTempCleaner _cleaner = new();
+    private readonly PowerPlanManager _power = new();
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(15) };
     private TempCleanupPreview? _preview;
     private bool _refreshing, _busy, _closed;
@@ -140,6 +141,56 @@ public partial class MainWindow : Window
         }
         catch (Exception ex) { AuditStatus.Text = "Audit control: " + ex.Message; }
         finally { _busy = false; }
+    }
+
+    private void PowerStatus_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy) return;
+        try
+        {
+            var s = _power.Status();
+            PowerStatus.Text = $"Active: {s.Name}" + (s.Previous.HasValue ? $" • Saved previous plan: {s.Previous}" : " • No pending change.");
+        }
+        catch (Exception ex) { PowerStatus.Text = ex.Message; }
+    }
+
+    private async void PowerApply_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy || sender is not Button { Tag: string tag }) return;
+        _busy = true;
+        try
+        {
+            if (tag is not ("balanced" or "high")) return;
+            var before = _power.Status();
+            var target = tag == "high" ? PowerPlanManager.HighPerformance : PowerPlanManager.Balanced;
+            if (tag == "high")
+            {
+                var battery = await _platform.CollectBatteryAsync();
+                if (battery.Confidence != MetricConfidence.Measured || battery.OnBattery)
+                    throw new InvalidOperationException("High performance requires verified AC power on this laptop.");
+            }
+            if (MessageBox.Show(this, $"Switch from {before.Name} to {tag}? Windows power behavior will change. Save your work first; do not switch during critical rendering or trading. Previous plan will be retained.", "Confirm power change", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+            if (tag == "high")
+            {
+                var battery = await _platform.CollectBatteryAsync();
+                if (battery.Confidence != MetricConfidence.Measured || battery.OnBattery)
+                    throw new InvalidOperationException("AC power is no longer verified. No change made.");
+            }
+            PowerStatus.Text = _power.Apply(target, before.Active, true);
+        }
+        catch (Exception ex) { PowerStatus.Text = ex.Message; }
+        finally { _busy = false; }
+    }
+
+    private void PowerRestore_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy) return;
+        try
+        {
+            if (MessageBox.Show(this, "Restore the previously saved power plan?", "Confirm restore", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+            PowerStatus.Text = _power.Restore(true);
+        }
+        catch (Exception ex) { PowerStatus.Text = ex.Message; }
     }
 
     private void Settings_Click(object sender, RoutedEventArgs e)

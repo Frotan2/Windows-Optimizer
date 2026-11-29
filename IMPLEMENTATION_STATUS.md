@@ -42,3 +42,6 @@ Baseline 0e706d76: Core tests, static analysis, CodeQL and every C# build passed
 
 ## Low overhead measurements (pending CI)
 - Replace the repeated WMI/performance counter metrics collection with GetSystemTimes + GlobalMemoryStatusEx, 500ms sampling, explicit unknown values. No process enumeration on periodic samples. Add Windows native integration tests and installed CLI benchmark reporting CPU time and working set. Desktop timer stops on close, defers when minimized, no resident service. Hardware/speedup claims require target measurements.
+
+## Reversible power-plan controls (pending CI)
+- Explicit user confirmation for existing Balanced/High Performance plans via supported Windows power APIs. AC status required for High Performance. Durable prior-plan record before mutation, verified readback, no overwrite of an externally changed active plan, no creation or modification of plan internals. Restore is manual and separately confirmed. Restore before uninstall; journal remains local. Tests exercise recovery/conflict/failure using isolated fake backend and native read-only API on CI. No physical power/thermal or speedup claim.

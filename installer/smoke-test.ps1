@@ -39,6 +39,8 @@ try {
         }
         $ui.Dispose()
     }
+    & $cli power-status
+    if ($LASTEXITCODE -ne 0) { throw 'Native power status failed.' }
     & $cli benchmark
     if ($LASTEXITCODE -ne 0) { throw 'Native sampling benchmark failed.' }
     & $cli audit

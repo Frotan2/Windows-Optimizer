@@ -18,6 +18,9 @@ try
         case "disable-audit": ScheduledAudit.Disable(); return;
         case "audit-status": ScheduledAudit.Status(); return;
         case "safety-policy": ShowSafetyPolicy(); return;
+        case "power-status":
+            Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(new PowerPlanManager().Status()));
+            return;
         case "benchmark":
             using (var process = System.Diagnostics.Process.GetCurrentProcess())
             {
