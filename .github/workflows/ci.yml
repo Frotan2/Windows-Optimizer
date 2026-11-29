@@ -197,7 +197,7 @@ jobs:
 
 
   upgrade-test:
-    name: Upgrade from verified 0.5.2
+    name: Upgrade from verified 0.6.0
     needs: windows-build
     runs-on: windows-latest
     timeout-minutes: 30
@@ -205,7 +205,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
         with:
-          ref: 3f795ef7bd7cb95222fbedcd0d01d884859ae9ef
+          ref: c013d9dd0088daae7718a21f6201310a84c5f5dd
           path: upgrade-baseline
       - uses: actions/setup-dotnet@v4
         with:

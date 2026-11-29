@@ -67,6 +67,21 @@ public partial class MainWindow : Window
         }
         catch (Exception ex) { MemorySummary.Text = "Capture unavailable: " + ex.Message; }
     }
+    private void PressureHistory_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy) return;
+        try
+        {
+            var h = PressureHistory.Read(Path.Combine(DataDir, "memory-pressure-history.json"));
+            if (h is null || h.Captures.Count == 0) { PressureTrendStatus.Text = "No recorded high-memory history yet. Enable active monitoring in Automation."; return; }
+            PressureTrendStatus.Text = $"{h.Captures.Count} recorded high-memory snapshots, latest {h.Captures[^1].Timestamp.LocalDateTime:g}.\n" +
+                (h.RepeatedTopGroups.Count == 0 ? "No group appeared among the top five in three or more recorded snapshots." :
+                string.Join("\n", h.RepeatedTopGroups.Select(g => $"{g.Name}: top-five in {g.TopGroupAppearances} snapshots; highest observed private allocation {g.LargestPrivateMiB:N0} MiB."))) +
+                "\nRepeated rankings are not proof of a memory leak or unnecessary app. Private allocation is not physical residency.";
+        }
+        catch (Exception ex) { PressureTrendStatus.Text = "History unavailable: " + ex.Message; }
+    }
+
     private void TaskManager_Click(object sender, RoutedEventArgs e)
     {
         try { Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "Taskmgr.exe")) { UseShellExecute = true }); }
@@ -81,15 +96,16 @@ public partial class MainWindow : Window
         var dialog = new Microsoft.Win32.OpenFolderDialog { Title = "Choose a folder to analyze" };
         if (dialog.ShowDialog(this) == true) await ScanDiskAsync(dialog.FolderName);
     }
-    private async Task ScanDiskAsync(string root)
+    private async void DeepScan_Click(object sender, RoutedEventArgs e) => await ScanDiskAsync(DiskRoot.Text, deep: true);
+    private async Task ScanDiskAsync(string root, bool deep = false)
     {
         if (_busy || string.IsNullOrWhiteSpace(root)) return;
-        _busy = true; DiskRoot.Text = root; DiskSummary.Text = "Scanning metadata (40-second / 200,000-entry budget)...";
+        _busy = true; DiskRoot.Text = root; DiskSummary.Text = deep ? "Deep scan (three-minute / one-million-entry budget)..." : "Scanning metadata (40-second / 200,000-entry budget)...";
         FolderGrid.ItemsSource = LargeGrid.ItemsSource = ProjectGrid.ItemsSource = CacheGrid.ItemsSource = null;
         using var ct = new CancellationTokenSource(); _diskScan = ct;
         try
         {
-            var r = await Task.Run(() => DiskIntelligence.Scan(root, ct.Token), ct.Token);
+            var r = await Task.Run(() => deep ? DiskIntelligence.DeepScan(root, ct.Token) : DiskIntelligence.Scan(root, ct.Token), ct.Token);
             string G(long b) => $"{b / 1073741824.0:N2} GiB";
             DiskSummary.Text = $"Drive free: {G(r.DriveAvailableBytes)} / {G(r.DriveTotalBytes)} | Observed logical size: {G(r.ObservedLogicalBytes)}\n{r.EntriesVisited:N0} entries visited; {r.SkippedEntries:N0} skipped. " +
                 (r.Complete ? "Observed traversal complete." : "Partial scan: scan individual folders for detail.");
@@ -297,10 +313,12 @@ public partial class MainWindow : Window
             if (MessageBox.Show(this, $"Permanently delete {selected.Length} selected temporary files? This cannot be undone.", "Confirm cleanup", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
             var id = Guid.NewGuid().ToString("N");
             await WriteRecordAsync(id + "-approval.json", new { utc = DateTimeOffset.UtcNow, files = selected.Select(f => new { f.Name, f.SizeBytes, f.LastWriteUtc }) });
+            var before = MaintenanceEvidence.SampleTempVolume();
             var result = await Task.Run(() => _cleaner.DeleteSelected(preview, selected, true));
+            var evidence = MaintenanceEvidence.Compare(before, MaintenanceEvidence.SampleTempVolume(), result);
             _preview = null; Files.ItemsSource = null;
-            CleanupStatus.Text = $"Verified deleted: {result.Deleted}; skipped: {result.Skipped}; unverified: {result.Unverified}. Logical bytes removed: {result.DeletedLogicalBytes:N0}.";
-            try { await WriteRecordAsync(id + "-result.json", result); } catch (Exception ex) { CleanupStatus.Text += " Log failed: " + ex.Message; }
+            CleanupStatus.Text = $"Verified deleted: {result.Deleted}; skipped: {result.Skipped}; unverified: {result.Unverified}. " + MaintenanceEvidence.Describe(evidence);
+            try { await WriteRecordAsync(id + "-result.json", new { result, evidence }); } catch (Exception ex) { CleanupStatus.Text += " Log failed: " + ex.Message; }
         }
         catch (Exception ex) { CleanupStatus.Text = "Cleanup stopped: " + ex.Message; }
         finally { _busy = false; }

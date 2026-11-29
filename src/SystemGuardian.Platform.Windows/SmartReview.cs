@@ -59,11 +59,11 @@ public static class SmartReview
             findings.Add(new("Recovery", $"{pending ?? 0} known startup recovery records; power recovery: {(recover == true ? "pending" : recover == false ? "none" : "unknown")}.",
                 "Review saved changes in Startup and Automation before making additional changes."));
         if (ram is >= 85 and <= 100)
-            findings.Add(new("Memory", $"Measured RAM usage: {ram:0.0}%.", "Review active applications after saving work. High usage may be legitimate; never flush RAM or terminate unknown processes."));
+            findings.Add(new("Memory", $"Measured RAM usage: {ram:0.0}%.", "Open Memory > Diagnose RAM and review grouped private allocations and available memory. Save work before closing known apps; never flush RAM or terminate unknown processes."));
         if (cpu is >= 80 and <= 100)
             findings.Add(new("Processor", $"Measured CPU sample: {cpu:0.0}%.", "Refresh the process inventory when convenient. A brief sample does not prove a persistent bottleneck."));
         if (free is >= 0 and < 10)
-            findings.Add(new("Storage", $"System drive available space: {free:0.0} GiB.", "Review Windows Storage. Keep project files and recovery data."));
+            findings.Add(new("Storage", $"System drive available space: {free:0.0} GiB.", "Open Disk and projects and scan the system drive, then review large user folders. Use Windows Storage settings for supported cleanup; keep project files and recovery data."));
         if (count > 0 && bytes > 0)
             findings.Add(new("Temporary files", $"{count} eligible files in bounded preview; {bytes / 1048576.0:N2} MiB logical size.",
                 "Open Storage, refresh the preview and select only files you no longer need. No deletion occurred."));

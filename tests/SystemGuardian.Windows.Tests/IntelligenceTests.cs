@@ -55,6 +55,46 @@ public sealed class IntelligenceTests : IDisposable
     }
 
     [Fact]
+    public void Generated_dependencies_are_not_reported_as_independent_projects()
+    {
+        var child = Directory.CreateDirectory(Path.Combine(_root, "node_modules", "dependency"));
+        File.WriteAllText(Path.Combine(child.FullName, "package.json"), "{}");
+        var r = DiskIntelligence.Scan(_root);
+        Assert.Empty(r.Projects);
+        Assert.Single(r.ReviewCandidates);
+    }
+
+    [Fact]
+    public void Fair_root_budget_visits_siblings_even_when_one_is_large()
+    {
+        var large = Directory.CreateDirectory(Path.Combine(_root, "A"));
+        for (int i = 0; i < 50; i++) File.WriteAllText(Path.Combine(large.FullName, $"{i}.txt"), "x");
+        var other = Directory.CreateDirectory(Path.Combine(_root, "B"));
+        File.WriteAllText(Path.Combine(other.FullName, "file.txt"), "x");
+        var r = DiskIntelligence.Scan(_root, 12, TimeSpan.FromSeconds(10));
+        Assert.False(r.Complete);
+        Assert.Contains(r.Folders, f => f.Path == other.FullName && f.FileCount == 1);
+    }
+
+    [Fact]
+    public void Pressure_history_is_bounded_and_does_not_infer_leaks()
+    {
+        var time = DateTimeOffset.UtcNow.AddDays(-2);
+        var report = new MemoryReport(16000, 1000, 18000, 30000, 500, 100, 100, 0,
+            new[] { new MemoryApp("chrome", 3, 3000, 1500) }, Array.Empty<string>());
+        PressureHistoryReport? h = null;
+        for (int i = 0; i < 25; i++) h = PressureHistory.Append(h, new(time.AddHours(i), report));
+        Assert.NotNull(h);
+        Assert.Equal(16, h.Captures.Count);
+        var trend = Assert.Single(h.RepeatedTopGroups);
+        Assert.Equal(16, trend.TopGroupAppearances);
+        Assert.Equal(3000L, trend.LargestPrivateMiB);
+        var path = Path.Combine(_root, "history.json");
+        PressureHistory.Record(path, new(time, report));
+        Assert.Single(PressureHistory.Read(path)!.Captures);
+    }
+
+    [Fact]
     public void Bounded_scan_does_not_claim_complete()
     {
         File.WriteAllText(Path.Combine(_root, "a.txt"), "a"); File.WriteAllText(Path.Combine(_root, "b.txt"), "b");
