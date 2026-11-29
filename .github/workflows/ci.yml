@@ -155,7 +155,16 @@ jobs:
           Install-Module Pester -Force -SkipPublisherCheck -Scope CurrentUser
           Invoke-Pester tests/SystemGuardian.Tests -CI -Output Detailed 2>&1 | Tee-Object -FilePath pester.log
           $code = $LASTEXITCODE
-          if ($code -ne 0) { & .github/scripts/Emit-BuildErrors.ps1 pester.log }
+          if ($code -ne 0) {
+            & .github/scripts/Emit-BuildErrors.ps1 pester.log
+            # Pester-specific failure lines (not matched by the generic pattern).
+            $pesterFails = Select-String -Path pester.log -Pattern '(?i)\[-\]|failed with|✘|✗|error:' -ErrorAction SilentlyContinue
+            $pesterFails | Select-Object -First 20 | ForEach-Object {
+              $l = $_.Line.Trim()
+              if ($l.Length -gt 300) { $l = $l.Substring(0, 300) + '...' }
+              Write-Output "::error::Pester: $l"
+            }
+          }
           exit $code
       - name: Build self-contained Setup.exe (Inno Setup)
         shell: pwsh
