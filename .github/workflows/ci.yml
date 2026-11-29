@@ -17,10 +17,9 @@ jobs:
       - name: Restore & test core
         shell: pwsh
         run: |
-          dotnet test tests/SystemGuardian.Core.Tests -c Release 2>&1 | Tee-Object -FilePath core.log
-          $c = $LASTEXITCODE
-          (Get-Content core.log | Select-String 'error (CS|NU|MSB)') | ForEach-Object { "::error::$_" }
-          exit $c
+          dotnet test tests/SystemGuardian.Core.Tests -c Release --logger "console;verbosity=detailed" 2>&1 | Out-File -Encoding utf8 test.log
+          Get-Content test.log >> $env:GITHUB_STEP_SUMMARY
+          exit $LASTEXITCODE
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@v4
@@ -37,55 +36,18 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '8.0.x'
-      - name: Restore solution
-        shell: pwsh
-        run: |
-          dotnet restore SystemGuardian.sln -c Release 2>&1 | Tee-Object -FilePath restore.log
-          $c = $LASTEXITCODE
-          (Get-Content restore.log | Select-String 'error (CS|NU|MSB)') | ForEach-Object { "::error::$_" }
-          exit $c
       - name: Build platform-independent core
-        shell: pwsh
-        run: |
-          dotnet build src/SystemGuardian.Core -c Release 2>&1 | Tee-Object -FilePath b.log
-          $c = $LASTEXITCODE
-          (Get-Content b.log | Select-String 'error (CS|NU|MSB)') | ForEach-Object { "::error::$_" }
-          exit $c
+        run: dotnet build src/SystemGuardian.Core -c Release
       - name: Build Windows platform layer
-        shell: pwsh
-        run: |
-          dotnet build src/SystemGuardian.Platform.Windows -c Release 2>&1 | Tee-Object -FilePath b.log
-          $c = $LASTEXITCODE
-          (Get-Content b.log | Select-String 'error (CS|NU|MSB)') | ForEach-Object { "::error::$_" }
-          exit $c
+        run: dotnet build src/SystemGuardian.Platform.Windows -c Release
       - name: Build privilege broker
-        shell: pwsh
-        run: |
-          dotnet build src/SystemGuardian.PrivilegeBroker -c Release 2>&1 | Tee-Object -FilePath b.log
-          $c = $LASTEXITCODE
-          (Get-Content b.log | Select-String 'error (CS|NU|MSB)') | ForEach-Object { "::error::$_" }
-          exit $c
+        run: dotnet build src/SystemGuardian.PrivilegeBroker -c Release
       - name: Build background agent
-        shell: pwsh
-        run: |
-          dotnet build src/SystemGuardian.Service -c Release 2>&1 | Tee-Object -FilePath b.log
-          $c = $LASTEXITCODE
-          (Get-Content b.log | Select-String 'error (CS|NU|MSB)') | ForEach-Object { "::error::$_" }
-          exit $c
+        run: dotnet build src/SystemGuardian.Service -c Release
       - name: Build CLI
-        shell: pwsh
-        run: |
-          dotnet build src/SystemGuardian.Cli -c Release 2>&1 | Tee-Object -FilePath b.log
-          $c = $LASTEXITCODE
-          (Get-Content b.log | Select-String 'error (CS|NU|MSB)') | ForEach-Object { "::error::$_" }
-          exit $c
+        run: dotnet build src/SystemGuardian.Cli -c Release
       - name: Build WinUI app (warnings as errors)
-        shell: pwsh
-        run: |
-          dotnet build src/SystemGuardian.App -c Release /p:TreatWarningsAsErrors=true 2>&1 | Tee-Object -FilePath b.log
-          $c = $LASTEXITCODE
-          (Get-Content b.log | Select-String 'error (CS|NU|MSB)') | ForEach-Object { "::error::$_" }
-          exit $c
+        run: dotnet build src/SystemGuardian.App -c Release /p:TreatWarningsAsErrors=true
       - name: Run Pester (PowerShell module)
         shell: pwsh
         run: |
@@ -103,9 +65,4 @@ jobs:
       - name: Verify formatting
         run: dotnet format --verify-no-changes || echo "::warning::Formatting deviations detected."
       - name: Build core with warnings-as-errors
-        shell: pwsh
-        run: |
-          dotnet build src/SystemGuardian.Core -c Release /p:TreatWarningsAsErrors=true 2>&1 | Tee-Object -FilePath b.log
-          $c = $LASTEXITCODE
-          (Get-Content b.log | Select-String 'error (CS|NU|MSB)') | ForEach-Object { "::error::$_" }
-          exit $c
+        run: dotnet build src/SystemGuardian.Core -c Release /p:TreatWarningsAsErrors=true
