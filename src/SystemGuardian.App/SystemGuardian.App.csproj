@@ -13,9 +13,10 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- 1.7.x ships the net8.0 XamlCompiler that runs correctly under .NET Core
-         MSBuild (1.6.x fell back to the net472 exe, which fails silently). -->
-    <PackageReference Include="Microsoft.WindowsAppSDK" Version="1.7.260224002" />
+    <!-- 2.x ships the Native AOT XamlCompiler.exe that runs correctly under
+         .NET Core MSBuild (1.6.x/1.7.x fell back to the net472 exe, which
+         fails silently on dotnet build). -->
+    <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.7.0" />
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.3.2" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="8.0.1" />
     <PackageReference Include="Microsoft.Extensions.Logging" Version="8.0.1" />
