@@ -4,6 +4,7 @@ using SystemGuardian.Core.Monitoring;
 using SystemGuardian.Core.Safety;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace SystemGuardian.App.ViewModels;
 
