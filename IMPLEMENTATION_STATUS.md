@@ -5,10 +5,10 @@
 > is the remote compiler/test runner.
 
 ## Branch / PR
-- Branch: `arena/9d7a6b6d-windows-optimizer`
+- Branch: `arena/e938817d-windows-optimizer`
 - PR: https://github.com/Frotan2/Windows-Optimizer/pull/1
 
-## Completed (from prior session)
+## Completed (from prior sessions)
 - Platform-independent core: SafetyEngine + deny-list, hash-chained AuditLogger,
   RecoveryEngine, DecisionEngine + seed rules, ProfileManager (11 profiles),
   SqliteStore, MonitoringHub, CoreModule DI.
@@ -17,17 +17,33 @@
 - WinUI 3 app scaffold (5 pages), background agent, CLI, PowerShell module + Pester.
 - Installer (Inno/WiX/MSIX), CI workflows, docs/ADRs.
 
-## Current defects under repair (Phase 1)
+## Current defects under repair (Phase 1) — RESOLVED
 - [x] CS0246 GuardianSettings not resolved in IPersistenceStore.cs → added `using SystemGuardian.Core.Configuration;`
 - [x] CS0246 RiskLevel not resolved in RiskClassifier.cs → added `using SystemGuardian.Core.Models;`
-- [x] NU1102 Microsoft.Win32.TaskScheduler 4.0.0 invalid → pinned 2.11.0 (and added explicit ref to broker).
-- [ ] Verify CS0535/CS0738 on SqliteStore were cascade from the above (re-run CI).
-- [ ] Re-run CI; inspect Windows-platform/broker/service/cli/app compile errors.
+- [x] NU1102 Microsoft.Win32.TaskScheduler 2.11.0 invalid → the package ID is
+      `TaskScheduler` (namespace stays `Microsoft.Win32.TaskScheduler`); 2.11.0
+      confirmed on nuget.org. Fixed in Platform.Windows + PrivilegeBroker.
+- [x] CS0246/CS1591 on SqliteStore were cascade from the above.
+- [x] PrivilegeBroker CS0246 ProtectedData → added
+      `System.Security.Cryptography.ProtectedData` 8.0.0 (DPAPI is not in the
+      net8.0 base class library).
+- [x] CS0122 RestorePointHelper inaccessible across assemblies → made `public`.
+- [x] CLI CS0136 `var args = args.ToList()` shadowing → renamed local to `argv`.
+- [x] App CS0246 MonitoringHub unresolved in Agent/Cli/3 ViewModels → added
+      `using SystemGuardian.Core.Monitoring;`.
+- [x] App missing `Assets\app.ico` (ApplicationIcon) → removed the reference.
+- [x] Core unit test `Protected_user_directory_is_denied` failing → SafetyEngine
+      now scans every path segment via `IsProtectedDirectory`, so
+      `C:\Users\me\Documents\old` is denied.
+- [ ] Re-run CI; confirm Windows build, broker, service, CLI, App all compile.
+- [ ] Confirm Core xUnit tests green; Pester green.
+- [ ] Confirm CodeQL green (it builds Core/Platform/Broker/Service/Cli).
 
 ## Verified evidence
-- (pending CI re-run) Core + Windows builds green.
-- (pending) Core xUnit tests green.
-- (pending) Pester green.
+- Core compilation + static analysis: PASS (prior session).
+- Core xUnit tests: fix applied for the protected-path assertion; pending CI re-run.
+- Windows build + Pester: package/compile fixes applied; pending CI re-run.
+- CodeQL: should clear once the Windows-side builds compile; pending CI re-run.
 
 ## Next steps after build is green
 - Phase 2: Harden broker (bounded message size, safe pipe disposal, nonce eviction
@@ -43,6 +59,6 @@
 
 ## Known risks / blockers
 - Cannot compile/test locally; relies on CI logs (log download was transiently EOF —
-  will retry or use job annotations).
+  retry or use job annotations).
 - GPU/thermal/SMART require vendor SDKs → labeled Unsupported, never fabricated.
 - Code signing requires owner certificate (not in repo).
