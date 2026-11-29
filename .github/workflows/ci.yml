@@ -163,6 +163,19 @@ jobs:
                   Write-Output "::error::XamlCompilerDiag[$($_.Name)]: $line"
                 }
               }
+              # Re-run the XamlCompiler directly to capture its stderr, which
+              # MSBuild does not forward in the build log.
+              $xc = 'C:\Users\runneradmin\.nuget\packages\microsoft.windowsappsdk\1.6.240829007\buildTransitive\..\tools\net6.0\..\net472\XamlCompiler.exe'
+              if (Test-Path $xc) {
+                Push-Location 'src\SystemGuardian.App'
+                & $xc 'obj\Release\net8.0-windows10.0.19041.0\input.json' 'obj\Release\net8.0-windows10.0.19041.0\output2.json' 2>&1 | ForEach-Object {
+                  $l = "$_"
+                  if ($l.Length -gt 300) { $l = $l.Substring(0, 300) + '...' }
+                  Write-Output "::error::XamlCompilerRun: $l"
+                }
+                Write-Output "::notice::XamlCompiler direct exit code: $LASTEXITCODE"
+                Pop-Location
+              }
             }
           }
           exit $code
