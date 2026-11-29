@@ -253,7 +253,7 @@ public sealed class WindowsPlatformAdapter : IPlatformAdapter, IDisposable
             {
                 try
                 {
-                list.Add(new ProcessInfo(p.Id, p.ProcessName, ToWorkingSetMb(p.WorkingSet64),
+                list.Add(new ProcessInfo(p.Id, p.ProcessName, ToWorkingSetMb((ulong)p.WorkingSet64),
                     0, p.MainModule?.FileName));
                 }
                 catch { /* access denied for some PIDs */ }
