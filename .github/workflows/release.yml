@@ -1,27 +1,9 @@
-# Stable distribution intentionally blocked until interactive Windows and security validation.
-name: Release
+# Manual preview build uses all normal CI gates. No automatic stable publishing.
+name: Release preview
 on:
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
-  preview:
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '8.0.x'
-      - name: Core tests
-        run: dotnet test tests/SystemGuardian.Core.Tests -c Release
-      - name: Build audit-only unsigned preview
-        shell: pwsh
-        run: '& installer/build.ps1'
-      - name: Smoke test
-        shell: pwsh
-        run: '& installer/smoke-test.ps1'
-      - uses: actions/upload-artifact@v4
-        with:
-          name: system-guardian-unsigned-preview-x64
-          path: installer/dist/*
-          if-no-files-found: error
+  verified-preview:
+    uses: ./.github/workflows/ci.yml

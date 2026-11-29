@@ -38,6 +38,14 @@
             <TextBlock x:Name="AuditStatus" Text="Select Check status to verify the current schedule." TextWrapping="Wrap" />
             <TextBlock Text="System inventory" Style="{StaticResource SubtitleTextBlockStyle}" />
             <TextBlock Text="{x:Bind ViewModel.InventorySummary, Mode=OneWay}" TextWrapping="Wrap" />
+            <TextBlock Text="Selected temporary-file cleanup" Style="{StaticResource SubtitleTextBlockStyle}" />
+            <TextBlock Text="Only old, unlocked, top-level .tmp and .temp files in your local Temp directory are eligible. Select files individually. Deletion is permanent; it is never scheduled automatically." TextWrapping="Wrap" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button Content="Preview eligible files" Click="PreviewCleanup" />
+                <Button Content="Delete selected..." Click="DeleteCleanup" />
+            </StackPanel>
+            <ListView x:Name="CleanupFiles" SelectionMode="Multiple" DisplayMemberPath="Display" Height="180" />
+            <TextBlock x:Name="CleanupStatus" Text="No files have been scanned for cleanup." TextWrapping="Wrap" />
             <TextBlock Text="Safe maintenance" Style="{StaticResource SubtitleTextBlockStyle}" />
             <TextBlock Text="Open supported Windows controls to review and make changes yourself. This unsigned preview does not change system settings." TextWrapping="Wrap" />
             <StackPanel Spacing="8">

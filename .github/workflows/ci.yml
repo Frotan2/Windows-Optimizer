@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
@@ -89,6 +91,10 @@ jobs:
           $code = $LASTEXITCODE
           if ($code -ne 0) { & .github/scripts/Emit-BuildErrors.ps1 build-platform.log }
           exit $code
+      - name: Windows cleanup safety integration tests
+        shell: pwsh
+        run: |
+          dotnet test tests/SystemGuardian.Windows.Tests -c Release --logger "trx;LogFileName=windows-safety.trx" --logger "console;verbosity=detailed"
       - name: Build privilege broker
         shell: pwsh
         run: |
@@ -155,6 +161,7 @@ jobs:
             build-*.log
             pester.log
             pester-results.xml
+            tests/SystemGuardian.Windows.Tests/**/*.trx
             publish-*.log
             installer-dist.log
           if-no-files-found: ignore

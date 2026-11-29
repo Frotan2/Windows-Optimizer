@@ -1,3 +1,5 @@
+using SystemGuardian.Core.Platform.Windows;
+using System.Text.Json;
 using SystemGuardian.App.ViewModels;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml.Controls;
@@ -19,7 +21,81 @@ public sealed partial class DashboardPage : Page
 
     public System.Collections.Generic.List<StatCard> Cards { get; private set; } = new();
 
+    private readonly SafeTempCleaner _cleaner = new();
+    private TempCleanupPreview? _cleanupPreview;
+    private bool _cleanupBusy;
     private bool _auditCommandRunning;
+
+    private async void PreviewCleanup(object sender, Microsoft.UI.Xaml.RoutedEventArgs e)
+    {
+        if (_cleanupBusy) return;
+        _cleanupBusy = true;
+        _cleanupPreview = null;
+        CleanupFiles.ItemsSource = null;
+        CleanupStatus.Text = "Checking eligible files...";
+        try
+        {
+            _cleanupPreview = await Task.Run(() => _cleaner.Preview());
+            CleanupFiles.ItemsSource = _cleanupPreview.Items;
+            var bytes = _cleanupPreview.Items.Sum(x => x.SizeBytes);
+            CleanupStatus.Text = $"{_cleanupPreview.Items.Count} eligible files, {bytes / 1048576.0:N2} MiB logical size. " +
+                (_cleanupPreview.Limited ? "Scan was bounded; more files may exist. " : "") +
+                "Select only files you are willing to permanently delete. Preview expires after 5 minutes.";
+        }
+        catch (Exception ex) { CleanupStatus.Text = "Cleanup preview unavailable: " + ex.Message; }
+        finally { _cleanupBusy = false; }
+    }
+
+    private async void DeleteCleanup(object sender, Microsoft.UI.Xaml.RoutedEventArgs e)
+    {
+        if (_cleanupBusy || _cleanupPreview is null) return;
+        var preview = _cleanupPreview;
+        var selection = CleanupFiles.SelectedItems.OfType<TempCleanupCandidate>().ToArray();
+        if (selection.Length == 0) { CleanupStatus.Text = "Select at least one file first."; return; }
+        _cleanupBusy = true;
+        try
+        {
+            var bytes = selection.Sum(x => x.SizeBytes);
+            var confirmation = new ContentDialog
+            {
+                XamlRoot = XamlRoot,
+                Title = "Permanently delete selected temporary files?",
+                Content = $"You selected {selection.Length} files ({bytes / 1048576.0:N2} MiB logical size). " +
+                    "This cannot be undone. Changed, linked or active files will be skipped. No personal folders or system settings will be modified.",
+                PrimaryButtonText = "Delete selected",
+                CloseButtonText = "Cancel",
+                DefaultButton = ContentDialogButton.Close
+            };
+            if (await confirmation.ShowAsync() != ContentDialogResult.Primary) return;
+            var operationId = Guid.NewGuid().ToString("N");
+            // Record explicit approval before performing any deletion. A logging error
+            // aborts the operation; no claimed rollback for irreversible cleanup.
+            await WriteCleanupRecordAsync(operationId + "-approval.json", new
+            {
+                utc = DateTimeOffset.UtcNow, selected = selection.Select(x => new { x.Name, x.SizeBytes, x.LastWriteUtc }).ToArray()
+            });
+            var result = await Task.Run(() => _cleaner.DeleteSelected(preview, selection, confirmed: true));
+            _cleanupPreview = null;
+            CleanupFiles.ItemsSource = null;
+            CleanupStatus.Text = $"Verified deleted: {result.Deleted}; skipped: {result.Skipped}; unverified: {result.Unverified}. " +
+                $"Logical bytes removed: {result.DeletedLogicalBytes:N0}. Actual free-space gain may differ.";
+            try { await WriteCleanupRecordAsync(operationId + "-result.json", result); }
+            catch (Exception ex) { CleanupStatus.Text += " Result report could not be written: " + ex.Message; }
+        }
+        catch (Exception ex) { CleanupStatus.Text = "Cleanup stopped: " + ex.Message + " Review status before retrying."; }
+        finally { _cleanupBusy = false; }
+    }
+
+    private static async Task WriteCleanupRecordAsync(string name, object record)
+    {
+        var directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SystemGuardian", "cleanup-history");
+        Directory.CreateDirectory(directory);
+        var path = Path.Combine(directory, name);
+        await using var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+        await JsonSerializer.SerializeAsync(stream, record);
+        await stream.FlushAsync();
+    }
+
 
     private async void RunAuditCommand(object sender, Microsoft.UI.Xaml.RoutedEventArgs e)
     {

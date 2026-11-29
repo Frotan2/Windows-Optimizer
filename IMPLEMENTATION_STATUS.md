@@ -22,3 +22,11 @@ Baseline 0e706d76: Core tests, static analysis, CodeQL and every C# build passed
 - Current-user Task Scheduler task, exact executable and principal verification, no replacement of conflicting tasks, limited privilege, no wake or battery work. Hourly idle audit retains only latest CPU/RAM report locally. Dashboard enable/disable/status controls. Uninstall removes the owned task. Disposable-runner smoke checks registration, audit, status, removal and uninstall.
 - Dashboard shows observed startup entries and largest memory working sets without declaring apps unnecessary.
 - Pester 13/13 passed on 515ef67 (run 46252342352); installer there failed due to malformed environment-variable syntax, fixed in acd1eee. All C# builds and Core tests pass on acd1eee (run 46252542040, packaging pending at this writing).
+
+## Confirmed evidence at cce469a
+- CI 46252877418 and CodeQL 46252877426 both passed. 33 Core + 13 Pester tests, all C# builds, actual Setup.exe, installation, CLI audit/recommend, scheduled task creation/ownership, local audit, removal, re-registration and uninstall cleanup verified on hosted Windows. Artifact 15306368626.
+## v0.3 manual cleanup increment (pending fresh CI)
+- Real, individually approved temporary-file cleanup with Windows handle-based identity, final-path and deletion checks, strict fixed NTFS top-level scope, 14-day retention, no hard links or reparse points, no active/locked files, no elevation. Irreversible and never scheduled; approval and result logged locally.
+- Independent Windows integration tests for selection, no consent, changed/locked files, hard links and read-only files, forged/stale previews. No test deletes real user data.
+- One CI gate for manual preview builds; aligned preview version; README distinguishes shipped features from design intent.
+- Full autonomous optimizer, rollback, signed updates, interactive physical hardware and performance validation remain incomplete.

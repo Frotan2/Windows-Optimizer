@@ -1,6 +1,6 @@
-; Unsigned audit-only preview; no elevation, no privileged broker or elevated service.
+; Unsigned maintenance preview; no elevation, no privileged broker or elevated service.
 #define MyAppName "System Guardian"
-#define MyAppVersion "0.2.0"
+#define MyAppVersion "0.3.0"
 [Setup]
 AppId={{B9C0A6E1-2F3A-4B1C-9D4E-7A8B6C5D4E3F}
 AppName={#MyAppName}

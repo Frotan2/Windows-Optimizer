@@ -32,7 +32,7 @@ public partial class RecommendationsViewModel : ObservableObject
         var recs = await _decisions.AnalyzeAsync(snap, protection);
         Items.Clear();
         foreach (var r in recs) Items.Add(r);
-        Status = $"{Items.Count} recommendation(s). Review the evidence. This preview never applies system changes.";
+        Status = $"{Items.Count} recommendation(s). Review the evidence. Recommendations do not apply system changes.";
     }
 
     [RelayCommand]
@@ -43,6 +43,6 @@ public partial class RecommendationsViewModel : ObservableObject
         rec.Status = OperationStatus.Deferred;
         Status = verdict.IsDenied
             ? "Blocked: " + string.Join("; ", verdict.Reasons)
-            : "Preview only. No system changes were applied. Use supported Windows settings.";
+            : "Recommendation only. No changes were applied. Use supported Windows settings.";
     }
 }

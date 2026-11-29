@@ -1,4 +1,4 @@
-# Canonical unsigned, audit-only Windows x64 preview package.
+# Canonical unsigned, maintenance Windows x64 preview package.
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 Push-Location $root
