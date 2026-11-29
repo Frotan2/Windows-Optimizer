@@ -71,6 +71,7 @@ internal static class ScheduledAudit
             {
                 if (existing.State == TaskState.Running) throw new InvalidOperationException("Audit is running. Try again after it finishes.");
                 var definition = existing.Definition;
+                definition.Settings.Enabled = true;
                 definition.Settings.RunOnlyIfIdle = false;
                 definition.Settings.DisallowStartIfOnBatteries = true;
                 definition.Settings.StopIfGoingOnBatteries = true;
@@ -86,7 +87,7 @@ internal static class ScheduledAudit
                 using var identity = WindowsIdentity.GetCurrent();
                 ts.RootFolder.RegisterTaskDefinition(Name, definition, TaskCreation.Update, identity.Name, null, TaskLogonType.InteractiveToken);
             }
-            existing.Enabled = true;
+            else existing.Enabled = true;
             if (existing.Definition.Actions[0] is ExecAction action && string.Equals(action.Path, LegacyExe, StringComparison.OrdinalIgnoreCase))
                 Console.WriteLine("Legacy audit retained. Disable and enable once to switch to the new windowless worker.");
         }

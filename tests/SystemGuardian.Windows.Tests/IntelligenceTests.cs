@@ -16,10 +16,10 @@ public sealed class IntelligenceTests : IDisposable
     }
     [Theory]
     [InlineData(null, false)]
-    [InlineData(84, false)]
-    [InlineData(85, true)]
-    [InlineData(100, true)]
-    [InlineData(101, false)]
+    [InlineData(84.0, false)]
+    [InlineData(85.0, true)]
+    [InlineData(100.0, true)]
+    [InlineData(101.0, false)]
     public void Pressure_capture_requires_valid_high_sample(double? sample, bool expected)
         => Assert.Equal(expected, MemoryIntelligence.ShouldCapture(sample));
 

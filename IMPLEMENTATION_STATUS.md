@@ -92,3 +92,5 @@ Native memory attribution and bounded disk/project scan, WPF tabs, CLI and fixtu
 Active monitoring increment: explicit opt-in 15-minute AC-only non-idle task mode (existing idle mode retained). Latest memory attribution persisted only on high measured RAM; no process changes or auto RAM flush. Installed smoke verifies task settings. All changes pending CI; exact hardware cause remains unknown until actual report is collected.
 
 Disk review: distinguish cache/build-like folder names (including node_modules, virtual environments, media caches) from projects; list observed sizes and partial coverage only. No automatic removal. Upgrade test pinned to the actual installed public 0.5.2 release commit. Pending exact CI and CodeQL.
+
+CI 46295990181: four xUnit theory inputs used Int32 for nullable Double; corrected explicit double literals, no product-logic bypass. Updated active-task enable to avoid editing stale task object after registration. Re-run all gates.
