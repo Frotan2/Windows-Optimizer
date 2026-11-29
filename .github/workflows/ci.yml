@@ -60,7 +60,7 @@ jobs:
           }
       - name: Upload test results
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: core-test-results
           path: |
@@ -160,7 +160,7 @@ jobs:
           & installer/smoke-test.ps1
       - name: Upload build & Pester logs
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: windows-build-logs
           path: |
@@ -173,7 +173,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
       - name: Upload verified-build preview package
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: system-guardian-unsigned-preview-x64
           path: |
