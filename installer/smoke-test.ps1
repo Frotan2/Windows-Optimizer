@@ -16,9 +16,23 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Installed CLI audit failed.' }
     & $cli recommend
     if ($LASTEXITCODE -ne 0) { throw 'Installed CLI recommendations failed.' }
+    & $cli audit-status
+    if ($LASTEXITCODE -ne 0) { throw 'Initial schedule status failed.' }
+    & $cli enable-audit
+    if ($LASTEXITCODE -ne 0) { throw 'Opt-in task registration failed.' }
+    & $cli scheduled-audit
+    if ($LASTEXITCODE -ne 0) { throw 'Scheduled audit execution failed.' }
+    & $cli audit-status
+    if ($LASTEXITCODE -ne 0) { throw 'Scheduled audit status failed.' }
+    & $cli disable-audit
+    if ($LASTEXITCODE -ne 0) { throw 'Task removal failed.' }
+    & $cli enable-audit
+    if ($LASTEXITCODE -ne 0) { throw 'Task re-registration failed.' }
 } finally {
     $uninstaller = Join-Path $dest 'unins000.exe'
     if (-not (Test-Path $uninstaller)) { throw 'Missing uninstaller.' }
     Run-Checked $uninstaller @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART')
     if (Test-Path (Join-Path $dest 'app\SystemGuardian.exe')) { throw 'Application remained after uninstall.' }
+    $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+    if (Get-ScheduledTask -TaskName "SystemGuardian-Audit-$sid" -ErrorAction SilentlyContinue) { throw 'Audit task remained after uninstall.' }
 }

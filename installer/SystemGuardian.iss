@@ -1,4 +1,4 @@
-; Unsigned audit-only preview; no elevation, no privileged broker or service.
+; Unsigned audit-only preview; no elevation, no privileged broker or elevated service.
 #define MyAppName "System Guardian"
 #define MyAppVersion "0.2.0"
 [Setup]
@@ -26,3 +26,26 @@ Source: "..\README.md"; DestDir: "{app}"; Flags: ignoreversion
 Name: "{group}\System Guardian"; Filename: "{app}\app\SystemGuardian.exe"; WorkingDir: "{app}\app"
 [Run]
 Filename: "{app}\app\SystemGuardian.exe"; WorkingDir: "{app}\app"; Description: "Launch System Guardian"; Flags: nowait postinstall skipifsilent unchecked
+
+[Code]
+function InitializeUninstall(): Boolean;
+var
+  GuardianExe: String;
+  ExitCode: Integer;
+begin
+  Result := True;
+  GuardianExe := ExpandConstant('{app}\cli\guardian.exe');
+  if FileExists(GuardianExe) then
+  begin
+    if not Exec(GuardianExe, 'disable-audit', ExpandConstant('{app}\cli'), SW_HIDE, ewWaitUntilTerminated, ExitCode) then
+    begin
+      MsgBox('Could not check the scheduled audit. Disable the System Guardian audit in Task Scheduler and retry.', mbError, MB_OK);
+      Result := False;
+    end
+    else if ExitCode <> 0 then
+    begin
+      MsgBox('Scheduled audit cleanup failed. No unrelated task was changed. Disable the System Guardian audit in Task Scheduler and retry.', mbError, MB_OK);
+      Result := False;
+    end;
+  end;
+end;

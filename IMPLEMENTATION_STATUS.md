@@ -17,3 +17,8 @@ Baseline 0e706d76: Core tests, static analysis, CodeQL and every C# build passed
 - Safe Windows Settings shortcuts for storage, startup, apps, power, updates and security.
 - Scan on worker thread; live sampling limited to metrics, non-overlapping, every 15 seconds; unavailable readings labeled instead of claiming zero or normal thermals.
 - The preview does not have an emergency-stop button because it does not ship an execution engine.
+
+## Optional scheduled audit (pending CI)
+- Current-user Task Scheduler task, exact executable and principal verification, no replacement of conflicting tasks, limited privilege, no wake or battery work. Hourly idle audit retains only latest CPU/RAM report locally. Dashboard enable/disable/status controls. Uninstall removes the owned task. Disposable-runner smoke checks registration, audit, status, removal and uninstall.
+- Dashboard shows observed startup entries and largest memory working sets without declaring apps unnecessary.
+- Pester 13/13 passed on 515ef67 (run 46252342352); installer there failed due to malformed environment-variable syntax, fixed in acd1eee. All C# builds and Core tests pass on acd1eee (run 46252542040, packaging pending at this writing).

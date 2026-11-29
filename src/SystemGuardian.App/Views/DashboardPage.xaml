@@ -28,6 +28,16 @@
 
             <InfoBar Title="Status" Message="{x:Bind ViewModel.StatusMessage, Mode=OneWay}" IsOpen="True" Severity="Informational" />
             <Button Content="Scan now" Command="{x:Bind ViewModel.RefreshCommand}" />
+            <TextBlock Text="Scheduled local audit" Style="{StaticResource SubtitleTextBlockStyle}" />
+            <TextBlock Text="Optional: check CPU and RAM approximately hourly when signed in, idle and plugged in. It never changes settings, deletes files, or sends data." TextWrapping="Wrap" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button Content="Enable audit" Tag="enable-audit" Click="RunAuditCommand" />
+                <Button Content="Disable audit" Tag="disable-audit" Click="RunAuditCommand" />
+                <Button Content="Check status" Tag="audit-status" Click="RunAuditCommand" />
+            </StackPanel>
+            <TextBlock x:Name="AuditStatus" Text="Select Check status to verify the current schedule." TextWrapping="Wrap" />
+            <TextBlock Text="System inventory" Style="{StaticResource SubtitleTextBlockStyle}" />
+            <TextBlock Text="{x:Bind ViewModel.InventorySummary, Mode=OneWay}" TextWrapping="Wrap" />
             <TextBlock Text="Safe maintenance" Style="{StaticResource SubtitleTextBlockStyle}" />
             <TextBlock Text="Open supported Windows controls to review and make changes yourself. This unsigned preview does not change system settings." TextWrapping="Wrap" />
             <StackPanel Spacing="8">

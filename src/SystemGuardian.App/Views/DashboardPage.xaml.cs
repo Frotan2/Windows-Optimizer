@@ -19,6 +19,37 @@ public sealed partial class DashboardPage : Page
 
     public System.Collections.Generic.List<StatCard> Cards { get; private set; } = new();
 
+    private bool _auditCommandRunning;
+
+    private async void RunAuditCommand(object sender, Microsoft.UI.Xaml.RoutedEventArgs e)
+    {
+        if (_auditCommandRunning || sender is not Button { Tag: string command }) return;
+        if (command is not ("enable-audit" or "disable-audit" or "audit-status")) return;
+        _auditCommandRunning = true;
+        try
+        {
+            var executable = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "cli", "guardian.exe"));
+            if (!File.Exists(executable)) throw new InvalidOperationException("Install the preview package to use scheduled audits.");
+            var info = new System.Diagnostics.ProcessStartInfo(executable)
+            {
+                UseShellExecute = false, CreateNoWindow = true,
+                RedirectStandardOutput = true, RedirectStandardError = true
+            };
+            info.ArgumentList.Add(command);
+            using var child = System.Diagnostics.Process.Start(info) ?? throw new InvalidOperationException("Could not start audit control.");
+            var stdout = child.StandardOutput.ReadToEndAsync();
+            var stderr = child.StandardError.ReadToEndAsync();
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            try { await child.WaitForExitAsync(timeout.Token); }
+            catch (OperationCanceledException) { throw new InvalidOperationException("Audit control timed out. Check status before retrying."); }
+            var output = (await stdout).Trim();
+            var error = (await stderr).Trim();
+            AuditStatus.Text = child.ExitCode == 0 ? output : "Audit control failed: " + error;
+        }
+        catch (Exception ex) { AuditStatus.Text = ex.Message; }
+        finally { _auditCommandRunning = false; }
+    }
+
     private async void OpenWindowsSettings(object sender, Microsoft.UI.Xaml.RoutedEventArgs e)
     {
         if (sender is not Button { Tag: string uri }) return;

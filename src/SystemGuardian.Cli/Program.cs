@@ -1,3 +1,4 @@
+using SystemGuardian.Cli;
 using SystemGuardian.Core;
 using SystemGuardian.Core.Abstractions;
 using SystemGuardian.Core.Models;
@@ -19,8 +20,22 @@ await sp.GetRequiredService<IPersistenceStore>().InitializeAsync();
 var argv = args.ToList();
 var command = argv.FirstOrDefault() ?? "audit";
 
+try
+{
 switch (command.ToLowerInvariant())
 {
+    case "enable-audit":
+        ScheduledAudit.Enable();
+        break;
+    case "disable-audit":
+        ScheduledAudit.Disable();
+        break;
+    case "audit-status":
+        ScheduledAudit.Status();
+        break;
+    case "scheduled-audit":
+        await ScheduledAudit.RunAsync(sp.GetRequiredService<IPlatformAdapter>());
+        break;
     case "audit":
         await AuditAsync(sp);
         break;
@@ -34,8 +49,16 @@ switch (command.ToLowerInvariant())
         ShowSafetyPolicy();
         break;
     default:
-        Console.WriteLine("Usage: guardian <audit|recommend|cleanup-preview|safety-policy>");
+        Console.WriteLine("Usage: guardian <audit|recommend|cleanup-preview|safety-policy|enable-audit|disable-audit|audit-status>");
+        Environment.ExitCode = 2;
         break;
+}
+
+}
+catch (Exception ex)
+{
+    Console.Error.WriteLine(ex.Message);
+    Environment.ExitCode = 1;
 }
 
 static async Task AuditAsync(IServiceProvider sp)
