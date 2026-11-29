@@ -8,8 +8,12 @@ public sealed record MemoryReport(long? TotalMiB, long? AvailableMiB, long? Comm
     long? SystemCacheMiB, long? KernelPagedMiB, long? KernelNonpagedMiB,
     int UnreadableProcesses, IReadOnlyList<MemoryApp> Apps, IReadOnlyList<string> Findings);
 
+public sealed record MemoryPressureCapture(DateTimeOffset Timestamp, MemoryReport Report);
+
 public static class MemoryIntelligence
 {
+    public static bool ShouldCapture(double? ramPercent) => ramPercent is >= 85 and <= 100;
+
     internal sealed record Reading(string Name, long PrivateBytes, long WorkingBytes);
     internal static IReadOnlyList<MemoryApp> Group(IEnumerable<Reading> readings) =>
         readings.GroupBy(x => x.Name, StringComparer.OrdinalIgnoreCase)

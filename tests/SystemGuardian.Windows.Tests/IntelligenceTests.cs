@@ -14,6 +14,15 @@ public sealed class IntelligenceTests : IDisposable
         var group = Assert.Single(apps);
         Assert.Equal(2, group.Count); Assert.Equal(300, group.PrivateMiB); Assert.Equal(150, group.WorkingSetMiB);
     }
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData(84, false)]
+    [InlineData(85, true)]
+    [InlineData(100, true)]
+    [InlineData(101, false)]
+    public void Pressure_capture_requires_valid_high_sample(double? sample, bool expected)
+        => Assert.Equal(expected, MemoryIntelligence.ShouldCapture(sample));
+
     [Fact]
     public void Native_memory_has_valid_availability()
     {

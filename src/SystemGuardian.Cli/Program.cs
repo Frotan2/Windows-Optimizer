@@ -15,6 +15,7 @@ try
     switch (command)
     {
         case "enable-audit": ScheduledAudit.Enable(); return;
+        case "enable-active-monitor": ScheduledAudit.Enable(activeMonitoring: true); return;
         case "disable-audit": ScheduledAudit.Disable(); return;
         case "audit-status": ScheduledAudit.Status(); return;
         case "safety-policy": ShowSafetyPolicy(); return;

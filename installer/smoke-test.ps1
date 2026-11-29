@@ -76,6 +76,11 @@ try {
     Write-Host "Installed windowless worker produced bounded audit history: $($reportData.history.Count) samples."
     & $cli audit-status
     if ($LASTEXITCODE -ne 0) { throw 'Scheduled audit status failed.' }
+    & $cli enable-active-monitor
+    if ($LASTEXITCODE -ne 0) { throw 'Active monitor configuration failed.' }
+    $activeTask = Get-ScheduledTask -TaskName "SystemGuardian-Audit-$sid"
+    if ($activeTask.Settings.RunOnlyIfIdle -or -not $activeTask.Settings.DisallowStartIfOnBatteries) { throw 'Active monitor policy invalid.' }
+    Write-Host 'Active monitoring policy verified; deferred cleanup still requires idle guard.'
     & $cli disable-audit
     if ($LASTEXITCODE -ne 0) { throw 'Task removal failed.' }
     & $cli enable-audit

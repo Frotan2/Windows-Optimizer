@@ -88,3 +88,5 @@ Baseline 0e706d76: Core tests, static analysis, CodeQL and every C# build passed
 
 ## 0.6.0 intelligence increment (pending CI)
 Native memory attribution and bounded disk/project scan, WPF tabs, CLI and fixture tests, installed smoke verification. No personal file mutation; old timestamps do not establish disuse. Memory is a snapshot, not a leak diagnosis. Logical sizes are not exact occupied bytes. Existing scheduled audit retained. 0.5.2 main public release remains available.
+
+Active monitoring increment: explicit opt-in 15-minute AC-only non-idle task mode (existing idle mode retained). Latest memory attribution persisted only on high measured RAM; no process changes or auto RAM flush. Installed smoke verifies task settings. All changes pending CI; exact hardware cause remains unknown until actual report is collected.

@@ -46,7 +46,7 @@
       <TabItem Header="Memory">
         <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="10">
           <TextBlock Text="Why is RAM full?" Style="{StaticResource Section}"/>
-          <Button Content="Diagnose RAM" Click="Memory_Click" HorizontalAlignment="Left"/>
+          <WrapPanel><Button Content="Diagnose RAM" Click="Memory_Click"/><Button Content="Last high-memory capture" Click="Pressure_Click"/></WrapPanel>
           <TextBlock x:Name="MemorySummary" Text="Run a memory diagnosis." Margin="0,8"/>
           <DataGrid x:Name="MemoryGrid" IsReadOnly="True" CanUserAddRows="False" AutoGenerateColumns="False" Height="280">
             <DataGrid.Columns><DataGridTextColumn Header="Process group" Binding="{Binding Name}" Width="2*"/><DataGridTextColumn Header="Count" Binding="{Binding Count}" Width="*"/><DataGridTextColumn Header="Private MiB" Binding="{Binding PrivateMiB}" Width="*"/><DataGridTextColumn Header="Working set MiB (shared)" Binding="{Binding WorkingSetMiB}" Width="2*"/></DataGrid.Columns>
@@ -121,7 +121,7 @@
       <TabItem Header="Automation">
         <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="10">
           <TextBlock Text="Local scheduled maintenance" Style="{StaticResource Section}"/>
-          <Border Style="{StaticResource Card}"><StackPanel><TextBlock Text="Optional automatic audit" FontSize="18" FontWeight="SemiBold"/><TextBlock Text="Runs approximately hourly when signed in, idle and plugged in. No resident optimizer process. A separate exact-file approval can run once when conditions permit; no automatic changes to apps. Windowless worker; local CPU, RAM and disk history (up to 48 samples) with advisory recommendations." Margin="0,8,0,12"/><WrapPanel><Button Content="Enable" Tag="enable-audit" Click="Audit_Click"/><Button Content="Disable" Tag="disable-audit" Click="Audit_Click"/><Button Content="Check status" Tag="audit-status" Click="Audit_Click"/></WrapPanel><TextBlock x:Name="AuditStatus" Text="Select Check status."/></StackPanel></Border>
+          <Border Style="{StaticResource Card}"><StackPanel><TextBlock Text="Optional automatic audit" FontSize="18" FontWeight="SemiBold"/><TextBlock Text="Choose idle audit or active monitoring approximately every 15 minutes while signed in and plugged in. High RAM samples retain the latest local memory diagnosis. No resident optimizer process. A separate exact-file approval can run once when conditions permit; no automatic changes to apps. Windowless worker; local CPU, RAM and disk history (up to 48 samples) with advisory recommendations." Margin="0,8,0,12"/><WrapPanel><Button Content="Enable idle audit" Tag="enable-audit" Click="Audit_Click"/><Button Content="Enable active monitoring" Tag="enable-active-monitor" Click="Audit_Click"/><Button Content="Disable" Tag="disable-audit" Click="Audit_Click"/><Button Content="Check status" Tag="audit-status" Click="Audit_Click"/></WrapPanel><TextBlock x:Name="AuditStatus" Text="Select Check status."/></StackPanel></Border>
           <TextBlock Text="Performance and battery" Style="{StaticResource Section}"/>
           <TextBlock Text="Use Windows power settings for supported, reversible controls. Guardian does not alter GPU drivers, services or active applications." Margin="0,0,0,12"/>
           <Border Style="{StaticResource Card}"><StackPanel>

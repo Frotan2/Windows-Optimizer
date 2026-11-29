@@ -27,3 +27,5 @@ The canonical Windows build is `installer/build.ps1` (requires .NET SDK and Inno
 - `Invoke-Pester tests/SystemGuardian.Tests` (Windows)
 
 See [implementation status](IMPLEMENTATION_STATUS.md), [architecture](docs/ARCHITECTURE.md), [threat model](docs/THREAT_MODEL.md) and [roadmap](docs/ROADMAP.md). License: MIT.
+
+Active monitoring: choose Enable active monitoring in Automation to collect approximate 15-minute snapshots while signed in on AC. The latest high-memory diagnosis stays local; no resident service or automatic process termination. Existing idle audit can be restored by disabling then enabling idle audit (disable also cancels pending deferred cleanup).

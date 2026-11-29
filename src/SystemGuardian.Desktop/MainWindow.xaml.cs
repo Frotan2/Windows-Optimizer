@@ -42,12 +42,30 @@ public partial class MainWindow : Window
         try
         {
             var r = await Task.Run(() => MemoryIntelligence.Collect());
-            string M(long? value) => value.HasValue ? $"{value.Value:N0} MiB" : "Unavailable";
-            MemorySummary.Text = $"Physical total: {M(r.TotalMiB)} | Available: {M(r.AvailableMiB)}\nCommitted: {M(r.CommitMiB)} / {M(r.CommitLimitMiB)}\nSystem cache: {M(r.SystemCacheMiB)} | Kernel paged: {M(r.KernelPagedMiB)} | Kernel nonpaged: {M(r.KernelNonpagedMiB)}";
-            MemoryGrid.ItemsSource = r.Apps; MemoryFindings.Text = string.Join("\n\n", r.Findings);
+            ShowMemory(r, "Current snapshot");
         }
         catch (Exception ex) { MemorySummary.Text = "Diagnosis unavailable: " + ex.Message; }
         finally { _busy = false; }
+    }
+    private void ShowMemory(MemoryReport r, string label)
+    {
+            string M(long? value) => value.HasValue ? $"{value.Value:N0} MiB" : "Unavailable";
+            MemorySummary.Text = label + "\n" + $"Physical total: {M(r.TotalMiB)} | Available: {M(r.AvailableMiB)}\nCommitted: {M(r.CommitMiB)} / {M(r.CommitLimitMiB)}\nSystem cache: {M(r.SystemCacheMiB)} | Kernel paged: {M(r.KernelPagedMiB)} | Kernel nonpaged: {M(r.KernelNonpagedMiB)}";
+            MemoryGrid.ItemsSource = r.Apps; MemoryFindings.Text = string.Join("\n\n", r.Findings);
+    }
+    private void Pressure_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy) return;
+        try
+        {
+            var path = Path.Combine(DataDir, "memory-pressure.json");
+            if (!File.Exists(path)) { MemorySummary.Text = "No high-memory capture yet. Enable active monitoring in Automation."; return; }
+            if (new FileInfo(path).Length > 262144) throw new InvalidDataException("Report exceeds size limit.");
+            var capture = JsonSerializer.Deserialize<MemoryPressureCapture>(File.ReadAllText(path))
+                ?? throw new InvalidDataException("Report unavailable.");
+            ShowMemory(capture.Report, $"Captured {capture.Timestamp.LocalDateTime:g} — historical, not live");
+        }
+        catch (Exception ex) { MemorySummary.Text = "Capture unavailable: " + ex.Message; }
     }
     private void TaskManager_Click(object sender, RoutedEventArgs e)
     {
@@ -297,7 +315,7 @@ public partial class MainWindow : Window
 
     private async void Audit_Click(object sender, RoutedEventArgs e)
     {
-        if (_busy || sender is not Button { Tag: string command } || command is not ("enable-audit" or "disable-audit" or "audit-status")) return;
+        if (_busy || sender is not Button { Tag: string command } || command is not ("enable-audit" or "enable-active-monitor" or "disable-audit" or "audit-status")) return;
         _busy = true;
         try
         {
