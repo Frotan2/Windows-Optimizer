@@ -53,13 +53,23 @@
       + `SystemGuardian.psd1` manifest.
 - [x] `SeedRules.ResourceHogRule` displayed a doubled `%%` in the description →
       fixed to a single `%`.
-- [ ] Core xUnit tests: cause still under investigation — CI now captures full
-      `dotnet test` console output + TRX (uploaded even on failure) and appends
-      failed-test names + assertion messages to the step summary.
+- [x] **Core test `Chain_verifies_when_untampered` / `Tampered_record_is_detected`**
+      — `AuditRecord.Create` did not set the `Timestamp` used for the hash
+      (hash input was a different `UtcNow` than the record's), so verification
+      always failed after a JSON round-trip. Fixed: `Create` now takes the exact
+      timestamp; `AuditLogger.RecordAsync` passes one `now` to both.
+- [x] **Core test `Settings_round_trip_preserves_protection_list`** — System.Text.Json
+      on .NET 8 cannot deserialize `IReadOnlySet<string>` (`$.Protection.AppNames`).
+      Fixed: `ProtectionList` properties are now `HashSet<string>` (STJ-friendly;
+      `IsProtected` still compares case-insensitively).
+- [x] **CI observability** — build steps emit compiler errors as `::error::`
+      annotations on failure; failed test names + assertion messages are emitted
+      as annotations and posted to the PR as a comment digest. (Root cause of the
+      core-test failures was invisible until this landed.)
 - [ ] Re-run CI; confirm Windows build, broker, service, CLI, App compile;
-      CodeQL green.
-- [ ] `release.yml` references `installer/SystemGuardian.iss` which does not exist
-      yet → needed for the self-contained Setup.exe deliverable.
+      Pester green; CodeQL green; Setup.exe builds.
+- [ ] `release.yml` references `installer/SystemGuardian.iss` — now created;
+      Setup.exe build added to the windows-build job (choco innosetup).
 
 ## Verified evidence
 - Core compilation + static analysis: PASS (CI `analyze` job, run #6).
