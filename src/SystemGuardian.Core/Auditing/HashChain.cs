@@ -9,7 +9,7 @@ namespace SystemGuardian.Core.Auditing;
 /// </summary>
 public static class HashChain
 {
-    /// <summary>Fixed genesis hash for the first record's <see cref="AuditRecord.PreviousHash"/>.</summary>
+    /// <summary>Fixed genesis hash for the first record's PreviousHash field.</summary>
     public static string GenesisHash { get; } =
         Hex(Encoding.UTF8.GetBytes("SystemGuardian-Audit-Genesis-v1"));
 

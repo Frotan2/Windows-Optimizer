@@ -5,7 +5,7 @@ namespace SystemGuardian.Core.Safety;
 
 /// <summary>
 /// The single gatekeeper for every mutating operation. No subsystem performs a
-/// privileged or destructive change without passing <see cref="Evaluate"/>.
+/// privileged or destructive change without passing <see cref="Evaluate(OperationPlan, ProtectionList?, bool)"/>.
 /// </summary>
 public sealed class SafetyEngine
 {

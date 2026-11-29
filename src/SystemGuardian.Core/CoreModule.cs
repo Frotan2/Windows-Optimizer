@@ -14,7 +14,7 @@ namespace SystemGuardian.Core;
 /// <summary>
 /// Composition root for the platform-independent core. Windows-specific adapters
 /// (IPlatformAdapter) and the privilege broker must be registered by the host
-/// (App / Service / Cli) before calling <see cref="BuildServiceProvider"/>.
+/// (App / Service / Cli) before calling BuildServiceProvider().
 /// </summary>
 public static class CoreModule
 {

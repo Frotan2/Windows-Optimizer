@@ -15,13 +15,19 @@ jobs:
         with:
           dotnet-version: '8.0.x'
       - name: Restore & test core
-        run: dotnet test tests/SystemGuardian.Core.Tests -c Release --logger "trx;LogFileName=core.trx"
+        shell: pwsh
+        run: |
+          dotnet test tests/SystemGuardian.Core.Tests -c Release 2>&1 | Tee-Object -FilePath core.log
+          $c = $LASTEXITCODE
+          (Get-Content core.log | Select-String 'error (CS|NU|MSB)') | ForEach-Object { "::error::$_" }
+          exit $c
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: core-test-results
           path: '**/*.trx'
+          if-no-files-found: ignore
 
   windows-build:
     name: Windows build + Pester
@@ -31,18 +37,55 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '8.0.x'
+      - name: Restore solution
+        shell: pwsh
+        run: |
+          dotnet restore SystemGuardian.sln -c Release 2>&1 | Tee-Object -FilePath restore.log
+          $c = $LASTEXITCODE
+          (Get-Content restore.log | Select-String 'error (CS|NU|MSB)') | ForEach-Object { "::error::$_" }
+          exit $c
       - name: Build platform-independent core
-        run: dotnet build src/SystemGuardian.Core -c Release
+        shell: pwsh
+        run: |
+          dotnet build src/SystemGuardian.Core -c Release 2>&1 | Tee-Object -FilePath b.log
+          $c = $LASTEXITCODE
+          (Get-Content b.log | Select-String 'error (CS|NU|MSB)') | ForEach-Object { "::error::$_" }
+          exit $c
       - name: Build Windows platform layer
-        run: dotnet build src/SystemGuardian.Platform.Windows -c Release
+        shell: pwsh
+        run: |
+          dotnet build src/SystemGuardian.Platform.Windows -c Release 2>&1 | Tee-Object -FilePath b.log
+          $c = $LASTEXITCODE
+          (Get-Content b.log | Select-String 'error (CS|NU|MSB)') | ForEach-Object { "::error::$_" }
+          exit $c
       - name: Build privilege broker
-        run: dotnet build src/SystemGuardian.PrivilegeBroker -c Release
+        shell: pwsh
+        run: |
+          dotnet build src/SystemGuardian.PrivilegeBroker -c Release 2>&1 | Tee-Object -FilePath b.log
+          $c = $LASTEXITCODE
+          (Get-Content b.log | Select-String 'error (CS|NU|MSB)') | ForEach-Object { "::error::$_" }
+          exit $c
       - name: Build background agent
-        run: dotnet build src/SystemGuardian.Service -c Release
+        shell: pwsh
+        run: |
+          dotnet build src/SystemGuardian.Service -c Release 2>&1 | Tee-Object -FilePath b.log
+          $c = $LASTEXITCODE
+          (Get-Content b.log | Select-String 'error (CS|NU|MSB)') | ForEach-Object { "::error::$_" }
+          exit $c
       - name: Build CLI
-        run: dotnet build src/SystemGuardian.Cli -c Release
+        shell: pwsh
+        run: |
+          dotnet build src/SystemGuardian.Cli -c Release 2>&1 | Tee-Object -FilePath b.log
+          $c = $LASTEXITCODE
+          (Get-Content b.log | Select-String 'error (CS|NU|MSB)') | ForEach-Object { "::error::$_" }
+          exit $c
       - name: Build WinUI app (warnings as errors)
-        run: dotnet build src/SystemGuardian.App -c Release /p:TreatWarningsAsErrors=true
+        shell: pwsh
+        run: |
+          dotnet build src/SystemGuardian.App -c Release /p:TreatWarningsAsErrors=true 2>&1 | Tee-Object -FilePath b.log
+          $c = $LASTEXITCODE
+          (Get-Content b.log | Select-String 'error (CS|NU|MSB)') | ForEach-Object { "::error::$_" }
+          exit $c
       - name: Run Pester (PowerShell module)
         shell: pwsh
         run: |
@@ -60,4 +103,9 @@ jobs:
       - name: Verify formatting
         run: dotnet format --verify-no-changes || echo "::warning::Formatting deviations detected."
       - name: Build core with warnings-as-errors
-        run: dotnet build src/SystemGuardian.Core -c Release /p:TreatWarningsAsErrors=true
+        shell: pwsh
+        run: |
+          dotnet build src/SystemGuardian.Core -c Release /p:TreatWarningsAsErrors=true 2>&1 | Tee-Object -FilePath b.log
+          $c = $LASTEXITCODE
+          (Get-Content b.log | Select-String 'error (CS|NU|MSB)') | ForEach-Object { "::error::$_" }
+          exit $c
