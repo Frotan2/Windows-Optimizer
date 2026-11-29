@@ -133,7 +133,7 @@ public sealed class ResourceHogRule : IRule
             {
                 Category = Category,
                 Title = $"{hogs.Count} process(es) using high CPU right now",
-                Description = string.Join(", ", hogs.Select(h => $"{h.Name} ({h.CpuPercent:0}%%)")),
+                Description = string.Join(", ", hogs.Select(h => $"{h.Name} ({h.CpuPercent:0}%)")),
                 Reason = "Sustained CPU above 25% by a single process can indicate runaway activity.",
                 Evidence = hogs.Select(h => $"{h.Name} pid={h.Id} cpu={h.CpuPercent:0}% ram={h.WorkingSetMB}MB").ToList(),
                 ExpectedBenefit = "Identifying the cause can improve responsiveness and thermals.",

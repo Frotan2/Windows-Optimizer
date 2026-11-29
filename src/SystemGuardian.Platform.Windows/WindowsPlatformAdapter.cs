@@ -179,6 +179,11 @@ public sealed class WindowsPlatformAdapter : IPlatformAdapter, IDisposable
         return null;
     }
 
+    // WorkingSet64 is bytes; convert to whole megabytes with an explicit,
+    // overflow-safe conversion (clamped to long.MaxValue, never a raw double cast).
+    private static long ToWorkingSetMb(ulong bytes) =>
+        bytes / 1048576UL > (ulong)long.MaxValue ? long.MaxValue : (long)(bytes / 1048576UL);
+
     public Task<IReadOnlyList<StartupItem>> CollectStartupItemsAsync(CancellationToken ct = default)
     {
         var list = new List<StartupItem>();
@@ -229,7 +234,7 @@ public sealed class WindowsPlatformAdapter : IPlatformAdapter, IDisposable
                     task.Name, task.Path, task.State.ToString(),
                     task.LastTaskResult.ToString(), task.LastRunTime == DateTime.MinValue ? null : task.LastRunTime,
                     task.Definition.RegistrationInfo.Author ?? string.Empty,
-                    act?.Command ?? string.Empty));
+                    act?.Path ?? string.Empty));
             }
         }
         catch (Exception ex) { _logger.LogWarning(ex, "Scheduled task enumeration failed."); }
@@ -245,8 +250,8 @@ public sealed class WindowsPlatformAdapter : IPlatformAdapter, IDisposable
             {
                 try
                 {
-                    list.Add(new ProcessInfo(p.Id, p.ProcessName, Math.Round(p.WorkingSet64 / 1_048_576.0, 0),
-                        0, p.MainModule?.FileName));
+                list.Add(new ProcessInfo(p.Id, p.ProcessName, ToWorkingSetMb(p.WorkingSet64),
+                    0, p.MainModule?.FileName));
                 }
                 catch { /* access denied for some PIDs */ }
                 finally { p.Dispose(); }

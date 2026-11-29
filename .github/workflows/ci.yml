@@ -17,16 +17,45 @@ jobs:
       - name: Restore & test core
         shell: pwsh
         run: |
-          dotnet test tests/SystemGuardian.Core.Tests -c Release --logger "console;verbosity=detailed" 2>&1 | Out-File -Encoding utf8 test.log
-          Get-Content test.log >> $env:GITHUB_STEP_SUMMARY
-          exit $LASTEXITCODE
+          # Full compiler + test output streamed to the Actions log and captured to test.log.
+          # TRX is generated so results are machine-readable; the original exit code is preserved.
+          dotnet test tests/SystemGuardian.Core.Tests -c Release `
+            --logger "trx;LogFileName=core-tests.trx" `
+            --logger "console;verbosity=detailed" `
+            2>&1 | Tee-Object -FilePath test.log
+          $code = $LASTEXITCODE
+          Write-Output "dotnet test exit code: $code"
+          Get-Content test.log -ErrorAction SilentlyContinue |
+            Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY
+          exit $code
+      - name: Expose failed test names and assertion messages
+        shell: pwsh
+        if: always()
+        run: |
+          # Never let failing tests pass unseen: surface every failed test + assertion
+          # message from the detailed console log directly in the step summary.
+          $failed = Select-String -Path test.log -Pattern '^\s+(Failed|✘)\s' -ErrorAction SilentlyContinue
+          if ($failed) {
+            "## Failed tests" | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY
+            $failed.Line | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY
+            $msgs = Select-String -Path test.log -Pattern '^\s+Error Message:' -Context 0,6 -ErrorAction SilentlyContinue
+            if ($msgs) {
+              "## Assertion messages" | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY
+              $msgs.Context.PostContext | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY
+            }
+          } else {
+            Write-Output "No failed-test markers found in test.log."
+          }
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: core-test-results
-          path: '**/*.trx'
+          path: |
+            test.log
+            tests/**/*.trx
           if-no-files-found: ignore
+          retention-days: 7
 
   windows-build:
     name: Windows build + Pester
@@ -37,22 +66,51 @@ jobs:
         with:
           dotnet-version: '8.0.x'
       - name: Build platform-independent core
-        run: dotnet build src/SystemGuardian.Core -c Release
+        shell: pwsh
+        run: |
+          dotnet build src/SystemGuardian.Core -c Release --nologo 2>&1 | Tee-Object -FilePath build-core.log
+          exit $LASTEXITCODE
       - name: Build Windows platform layer
-        run: dotnet build src/SystemGuardian.Platform.Windows -c Release
+        shell: pwsh
+        run: |
+          dotnet build src/SystemGuardian.Platform.Windows -c Release --nologo 2>&1 | Tee-Object -FilePath build-platform.log
+          exit $LASTEXITCODE
       - name: Build privilege broker
-        run: dotnet build src/SystemGuardian.PrivilegeBroker -c Release
+        shell: pwsh
+        run: |
+          dotnet build src/SystemGuardian.PrivilegeBroker -c Release --nologo 2>&1 | Tee-Object -FilePath build-broker.log
+          exit $LASTEXITCODE
       - name: Build background agent
-        run: dotnet build src/SystemGuardian.Service -c Release
+        shell: pwsh
+        run: |
+          dotnet build src/SystemGuardian.Service -c Release --nologo 2>&1 | Tee-Object -FilePath build-service.log
+          exit $LASTEXITCODE
       - name: Build CLI
-        run: dotnet build src/SystemGuardian.Cli -c Release
+        shell: pwsh
+        run: |
+          dotnet build src/SystemGuardian.Cli -c Release --nologo 2>&1 | Tee-Object -FilePath build-cli.log
+          exit $LASTEXITCODE
       - name: Build WinUI app (warnings as errors)
-        run: dotnet build src/SystemGuardian.App -c Release /p:TreatWarningsAsErrors=true
+        shell: pwsh
+        run: |
+          dotnet build src/SystemGuardian.App -c Release --nologo /p:TreatWarningsAsErrors=true 2>&1 | Tee-Object -FilePath build-app.log
+          exit $LASTEXITCODE
       - name: Run Pester (PowerShell module)
         shell: pwsh
         run: |
           Install-Module Pester -Force -SkipPublisherCheck -Scope CurrentUser
-          Invoke-Pester tests/SystemGuardian.Tests -CI
+          Invoke-Pester tests/SystemGuardian.Tests -CI -Output Detailed 2>&1 | Tee-Object -FilePath pester.log
+          exit $LASTEXITCODE
+      - name: Upload build & Pester logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-build-logs
+          path: |
+            build-*.log
+            pester.log
+          if-no-files-found: ignore
+          retention-days: 7
 
   analyze:
     name: Static analysis
@@ -63,6 +121,6 @@ jobs:
         with:
           dotnet-version: '8.0.x'
       - name: Verify formatting
-        run: dotnet format --verify-no-changes || echo "::warning::Formatting deviations detected."
+        run: dotnet format --verify-no-changes --verbosity diagnostic || echo "::warning::Formatting deviations detected."
       - name: Build core with warnings-as-errors
-        run: dotnet build src/SystemGuardian.Core -c Release /p:TreatWarningsAsErrors=true
+        run: dotnet build src/SystemGuardian.Core -c Release /p:TreatWarningsAsErrors=true --nologo
