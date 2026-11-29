@@ -12,14 +12,14 @@ jobs:
   verified-preview:
     uses: ./.github/workflows/ci.yml
   publish-preview:
-    if: {{ inputs.publish && github.ref == 'refs/heads/main' }}
+    if: ${{ inputs.publish && github.ref == 'refs/heads/main' }}
     needs: verified-preview
     runs-on: ubuntu-latest
     permissions:
       contents: write
       actions: read
     env:
-      GH_TOKEN: {{ github.token }}
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -38,7 +38,7 @@ jobs:
           set -euo pipefail
           cd package
           test -s SystemGuardian-Setup-x64.exe
-          expected="$(awk 'NF == 2 && $2 == "SystemGuardian-Setup-x64.exe" {print $1}' SHA256SUMS.txt)"
+          expected="$(awk 'NF == 2 && $2 == "SystemGuardian-Setup-x64.exe" {print $1}' <(tr -d '\r' < SHA256SUMS.txt))"
           [[ "$expected" =~ ^[a-f0-9]{64}$ ]]
           printf '%s  SystemGuardian-Setup-x64.exe\n' "$expected" | sha256sum --check
           tag="personal-preview-$GITHUB_SHA"
