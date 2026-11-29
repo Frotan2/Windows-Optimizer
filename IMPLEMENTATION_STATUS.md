@@ -68,3 +68,6 @@ Baseline 0e706d76: Core tests, static analysis, CodeQL and every C# build passed
 ## Upgrade validation
 - Added mandatory CI upgrade from source-pinned verified 0.4.2 (not an expiring historical artifact). Install old package, enable its task, produce local report, install new package in same path, check newer file version, unchanged report, owned task path, worker append and clean uninstall. Verify current package SHA-256 before testing. Current CI pending. Installer artifact retention 30 days; no stable release published.
 - Startup allowlist accepts only quoted exact known commands; unknown variants are review-only. No arbitrary registry mutation or shell execution.
+
+## Durable distribution
+- Manual Release preview workflow now requires all CI and upgrade jobs, exact main-commit CodeQL success, exact package checksum, unique non-overwriting prerelease tag; release write permission isolated to manual publish job on main. The owner accepts unsigned builds. No stable release is claimed, no workflow has been dispatched, and main has not been merged in this increment.
