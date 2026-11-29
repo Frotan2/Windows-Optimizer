@@ -39,6 +39,8 @@ try {
         }
         $ui.Dispose()
     }
+    & $cli benchmark
+    if ($LASTEXITCODE -ne 0) { throw 'Native sampling benchmark failed.' }
     & $cli audit
     if ($LASTEXITCODE -ne 0) { throw 'Installed CLI audit failed.' }
     & $cli recommend

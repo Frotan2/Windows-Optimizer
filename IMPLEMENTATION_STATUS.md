@@ -39,3 +39,6 @@ Baseline 0e706d76: Core tests, static analysis, CodeQL and every C# build passed
 ## v0.4 desktop recovery (pending CI)
 - 3a33910: installed WinUI crashes with 0xc000027b; do not distribute that build or assume earlier package GUI works. Replaced canonical installer front end with native WPF while preserving old source and CI compilation. WPF integrates existing scan/recommendation/selected cleanup and opt-in scheduled audit. Same application ID and install paths for upgrade. Retain mandatory actual installed-window launch smoke test.
 - Personal unsigned package authorized by owner; no signing gate, no security bypass. No automated third-party disabling, and no performance improvement claim without measurements.
+
+## Low overhead measurements (pending CI)
+- Replace the repeated WMI/performance counter metrics collection with GetSystemTimes + GlobalMemoryStatusEx, 500ms sampling, explicit unknown values. No process enumeration on periodic samples. Add Windows native integration tests and installed CLI benchmark reporting CPU time and working set. Desktop timer stops on close, defers when minimized, no resident service. Hardware/speedup claims require target measurements.

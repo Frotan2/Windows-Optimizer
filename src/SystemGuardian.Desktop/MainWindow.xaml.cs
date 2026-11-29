@@ -17,23 +17,23 @@ public partial class MainWindow : Window
     private readonly SafeTempCleaner _cleaner = new();
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(15) };
     private TempCleanupPreview? _preview;
-    private bool _refreshing, _busy;
+    private bool _refreshing, _busy, _closed;
     private static string DataDir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SystemGuardian");
 
     public MainWindow()
     {
         InitializeComponent();
         Hardware.Text = $"{Environment.MachineName}  •  Windows {Environment.OSVersion.Version.Build}  •  {Environment.ProcessorCount} logical processors";
-        Loaded += async (_, _) => { await RefreshAsync(true); _timer.Start(); };
+        Loaded += async (_, _) => { await RefreshAsync(true); if (!_closed) _timer.Start(); };
         _timer.Tick += async (_, _) => await RefreshAsync(false);
-        Closed += (_, _) => _timer.Stop();
+        Closed += (_, _) => { _closed = true; _timer.Stop(); };
     }
 
     private async void Refresh_Click(object sender, RoutedEventArgs e) => await RefreshAsync(true);
 
     private async Task RefreshAsync(bool full)
     {
-        if (_refreshing || _busy || WindowState == WindowState.Minimized) return;
+        if (_closed || _refreshing || _busy || WindowState == WindowState.Minimized) return;
         _refreshing = true;
         try
         {

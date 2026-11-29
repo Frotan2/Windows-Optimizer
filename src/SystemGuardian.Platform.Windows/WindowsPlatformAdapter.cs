@@ -54,73 +54,8 @@ public sealed class WindowsPlatformAdapter : IPlatformAdapter, IDisposable
 
     // ---- Metrics ----------------------------------------------------------
 
-    public async Task<IReadOnlyList<MetricSample>> CollectMetricsAsync(CancellationToken ct = default)
-    {
-        var now = DateTimeOffset.UtcNow;
-        var out_ = new List<MetricSample>();
-
-        // CPU — real sampled measurement via Performance Counter.
-        var cpu = await SampleCpuPercentAsync(ct).ConfigureAwait(false);
-        out_.Add(new MetricSample(MetricKind.CpuUsagePercent, cpu, "%",
-            cpu.HasValue ? MetricConfidence.Measured : MetricConfidence.Unavailable, now, "PerfCounter"));
-
-        // RAM — from Win32_OperatingSystem (authoritative).
-        try
-        {
-            var os = Query("SELECT FreePhysicalMemory,TotalVisibleMemorySize FROM Win32_OperatingSystem").FirstOrDefault();
-            if (os is not null)
-            {
-                var free = NumDouble(os, "FreePhysicalMemory"); // KB
-                var total = NumDouble(os, "TotalVisibleMemorySize");
-                if (total > 0)
-                {
-                    var usedPct = Math.Round(100 * (1 - free / total), 1);
-                    var usedMb = Math.Round((total - free) / 1024, 0);
-                    var availMb = Math.Round(free / 1024, 0);
-                    out_.Add(new MetricSample(MetricKind.RamUsedPercent, usedPct, "%", MetricConfidence.Measured, now, "CIM:Win32_OperatingSystem"));
-                    out_.Add(new MetricSample(MetricKind.RamUsedMB, usedMb, "MB", MetricConfidence.Measured, now, "CIM:Win32_OperatingSystem"));
-                    out_.Add(new MetricSample(MetricKind.RamAvailableMB, availMb, "MB", MetricConfidence.Measured, now, "CIM:Win32_OperatingSystem"));
-                }
-            }
-        }
-        catch (Exception ex) { _logger.LogWarning(ex, "RAM metrics failed."); }
-
-        // Process + startup counts.
-        try
-        {
-            var procCount = Query("SELECT ProcessId FROM Win32_Process").Count;
-            out_.Add(new MetricSample(MetricKind.ProcessCount, procCount, "count", MetricConfidence.Measured, now, "CIM:Win32_Process"));
-        }
-        catch (Exception ex) { _logger.LogWarning(ex, "Process count failed."); }
-
-        // GPU / thermal / SMART are vendor- or edition-specific and require
-        // license-compliant providers; we never fabricate them.
-        out_.Add(MetricSample.Unsupported(MetricKind.GpuUsagePercent, "GPU"));
-        out_.Add(MetricSample.Unsupported(MetricKind.GpuTemperatureCelsius, "GPU"));
-        out_.Add(MetricSample.Unsupported(MetricKind.CpuTemperatureCelsius, "Thermal"));
-        out_.Add(MetricSample.Unsupported(MetricKind.DiskSmartHealth, "SMART"));
-
-        return out_;
-    }
-
-    private async Task<double?> SampleCpuPercentAsync(CancellationToken ct)
-    {
-        try
-        {
-            if (!PerformanceCounterCategory.Exists("Processor"))
-                return null;
-            using var pc = new PerformanceCounter("Processor", "% Processor Time", "_Total");
-            pc.NextValue();
-            await Task.Delay(500, ct).ConfigureAwait(false);
-            var v = pc.NextValue();
-            return Math.Round(Math.Clamp(v, 0, 100), 1);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "CPU sampling failed.");
-            return null;
-        }
-    }
+    public Task<IReadOnlyList<MetricSample>> CollectMetricsAsync(CancellationToken ct = default)
+        => NativeMetrics.CollectAsync(ct);
 
     // ---- Inventory --------------------------------------------------------
 

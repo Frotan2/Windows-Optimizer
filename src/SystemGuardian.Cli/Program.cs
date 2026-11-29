@@ -18,6 +18,23 @@ try
         case "disable-audit": ScheduledAudit.Disable(); return;
         case "audit-status": ScheduledAudit.Status(); return;
         case "safety-policy": ShowSafetyPolicy(); return;
+        case "benchmark":
+            using (var process = System.Diagnostics.Process.GetCurrentProcess())
+            {
+                var before = process.TotalProcessorTime;
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                for (int i = 0; i < 5; i++) await NativeMetrics.CollectAsync();
+                sw.Stop(); process.Refresh();
+                var cpuMs = (process.TotalProcessorTime - before).TotalMilliseconds;
+                Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(new {
+                    samples = 5, wallMilliseconds = sw.Elapsed.TotalMilliseconds,
+                    cpuMilliseconds = cpuMs, averageMachineCpuPercent = 100 * cpuMs / sw.Elapsed.TotalMilliseconds / Environment.ProcessorCount,
+                    workingSetMiB = process.WorkingSet64 / 1048576.0,
+                    peakWorkingSetMiB = process.PeakWorkingSet64 / 1048576.0,
+                    logicalProcessors = Environment.ProcessorCount
+                }));
+            }
+            return;
         case "cleanup-preview":
             var preview = new SafeTempCleaner().Preview();
             Console.WriteLine($"{preview.Items.Count} eligible files; {preview.Items.Sum(f => f.SizeBytes) / 1048576.0:N2} MiB logical size.");
