@@ -123,6 +123,9 @@ jobs:
           $code = $LASTEXITCODE
           if ($code -ne 0) { & .github/scripts/Emit-BuildErrors.ps1 build-app.log }
           exit $code
+      - name: Build canonical WPF desktop (warnings as errors)
+        shell: pwsh
+        run: dotnet build src/SystemGuardian.Desktop -c Release --nologo /p:TreatWarningsAsErrors=true
       - name: Run Pester (PowerShell module)
         shell: pwsh
         run: |

@@ -14,7 +14,7 @@ try {
     }
     if (-not (Test-Path -LiteralPath $iscc)) { throw 'ISCC.exe not found.' }
     foreach ($component in @('app','cli')) {
-        $project = if ($component -eq 'app') { 'src/SystemGuardian.App' } else { 'src/SystemGuardian.Cli' }
+        $project = if ($component -eq 'app') { 'src/SystemGuardian.Desktop' } else { 'src/SystemGuardian.Cli' }
         dotnet publish $project -c Release -r win-x64 --self-contained true -o "installer/publish/$component"
         if ($LASTEXITCODE -ne 0) { throw "Publish failed: $component" }
     }

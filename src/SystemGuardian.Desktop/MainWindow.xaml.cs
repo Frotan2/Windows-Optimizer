@@ -1,0 +1,157 @@
+using System.Diagnostics;
+using System.IO;
+using System.Text.Json;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Threading;
+using Microsoft.Extensions.Logging.Abstractions;
+using SystemGuardian.Core.Decisions;
+using SystemGuardian.Core.Models;
+using SystemGuardian.Core.Platform.Windows;
+
+namespace SystemGuardian.Desktop;
+
+public partial class MainWindow : Window
+{
+    private readonly WindowsPlatformAdapter _platform = new(NullLogger<WindowsPlatformAdapter>.Instance);
+    private readonly SafeTempCleaner _cleaner = new();
+    private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(15) };
+    private TempCleanupPreview? _preview;
+    private bool _refreshing, _busy;
+    private static string DataDir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SystemGuardian");
+
+    public MainWindow()
+    {
+        InitializeComponent();
+        Hardware.Text = $"{Environment.MachineName}  •  Windows {Environment.OSVersion.Version.Build}  •  {Environment.ProcessorCount} logical processors";
+        Loaded += async (_, _) => { await RefreshAsync(true); _timer.Start(); };
+        _timer.Tick += async (_, _) => await RefreshAsync(false);
+        Closed += (_, _) => _timer.Stop();
+    }
+
+    private async void Refresh_Click(object sender, RoutedEventArgs e) => await RefreshAsync(true);
+
+    private async Task RefreshAsync(bool full)
+    {
+        if (_refreshing || _busy || WindowState == WindowState.Minimized) return;
+        _refreshing = true;
+        try
+        {
+            var metrics = await Task.Run(() => _platform.CollectMetricsAsync());
+            double? Value(MetricKind kind) => metrics.FirstOrDefault(m => m.Kind == kind && m.HasValue)?.Value;
+            string Percent(double? value) => value.HasValue ? $"{value:0.0}%" : "Unavailable";
+            var cpu = Value(MetricKind.CpuUsagePercent); var ram = Value(MetricKind.RamUsedPercent);
+            Cpu.Text = Percent(cpu); Ram.Text = Percent(ram);
+            CpuBar.Value = Math.Clamp(cpu ?? 0, 0, 100); RamBar.Value = Math.Clamp(ram ?? 0, 0, 100);
+            if (full)
+            {
+                var battery = await Task.Run(() => _platform.CollectBatteryAsync());
+                Battery.Text = battery.Percent is int p ? $"{p}% • {(battery.OnBattery ? "Battery" : "AC")}" : battery.Confidence.ToString();
+                var drives = await Task.Run(() => _platform.CollectDisksAsync());
+                var root = Path.GetPathRoot(Environment.SystemDirectory)?.TrimEnd('\\');
+                var drive = drives.FirstOrDefault(d => string.Equals(d.DeviceId, root, StringComparison.OrdinalIgnoreCase));
+                Disk.Text = drive is null ? "Unavailable" : $"{drive.FreeBytes / 1073741824.0:N1} GiB";
+                var processes = await Task.Run(() => _platform.CollectProcessesAsync());
+                Processes.ItemsSource = processes.OrderByDescending(p => p.WorkingSetMB).Take(15).Select(p => $"{p.Name}   •   {p.WorkingSetMB:N0} MiB").ToArray();
+                Status.Text = $"Scan complete at {DateTime.Now:t}. Unknown readings are not treated as zero.";
+            }
+        }
+        catch (Exception ex) { Status.Text = "Scan unavailable: " + ex.Message; }
+        finally { _refreshing = false; }
+    }
+
+    private async void Analyze_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy) return;
+        _busy = true; Status.Text = "Analyzing...";
+        try
+        {
+            var hub = new SystemGuardian.Core.Monitoring.MonitoringHub(_platform, NullLogger<SystemGuardian.Core.Monitoring.MonitoringHub>.Instance);
+            var snapshot = await Task.Run(() => hub.CollectAsync());
+            var protection = new ProtectionList { AppNames = new(StringComparer.OrdinalIgnoreCase) {
+                "NVIDIA", "NVIDIA App", "HP Support Assistant", "HP System Event Utility", "Python", "Git", "FFmpeg",
+                "Adobe Premiere Pro", "DaVinci Resolve", "MetaTrader 5", "Microsoft Visual Studio", "Microsoft Edge",
+                "Google Chrome", "Docker Desktop" }};
+            var engine = new DecisionEngine(DecisionEngine.DefaultRules(), NullLogger<DecisionEngine>.Instance);
+            var results = await engine.AnalyzeAsync(snapshot, protection);
+            Recommendations.ItemsSource = results;
+            Status.Text = $"{results.Count} advisory recommendations. Review evidence before making any change.";
+        }
+        catch (Exception ex) { Status.Text = "Analysis failed: " + ex.Message; }
+        finally { _busy = false; }
+    }
+
+    private async void Preview_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy) return;
+        _busy = true; _preview = null; Files.ItemsSource = null; CleanupStatus.Text = "Checking files...";
+        try
+        {
+            _preview = await Task.Run(() => _cleaner.Preview());
+            Files.ItemsSource = _preview.Items;
+            CleanupStatus.Text = $"{_preview.Items.Count} eligible files; {_preview.Items.Sum(f => f.SizeBytes) / 1048576.0:N2} MiB logical size. Select individually. Preview expires in five minutes." + (_preview.Limited ? " Scan bounded; more files may exist." : "");
+        }
+        catch (Exception ex) { CleanupStatus.Text = ex.Message; }
+        finally { _busy = false; }
+    }
+
+    private async void Delete_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy || _preview is null) return;
+        var preview = _preview;
+        var selected = Files.SelectedItems.OfType<TempCleanupCandidate>().ToArray();
+        if (selected.Length == 0) { CleanupStatus.Text = "Select files first."; return; }
+        _busy = true;
+        try
+        {
+            if (MessageBox.Show(this, $"Permanently delete {selected.Length} selected temporary files? This cannot be undone.", "Confirm cleanup", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+            var id = Guid.NewGuid().ToString("N");
+            await WriteRecordAsync(id + "-approval.json", new { utc = DateTimeOffset.UtcNow, files = selected.Select(f => new { f.Name, f.SizeBytes, f.LastWriteUtc }) });
+            var result = await Task.Run(() => _cleaner.DeleteSelected(preview, selected, true));
+            _preview = null; Files.ItemsSource = null;
+            CleanupStatus.Text = $"Verified deleted: {result.Deleted}; skipped: {result.Skipped}; unverified: {result.Unverified}. Logical bytes removed: {result.DeletedLogicalBytes:N0}.";
+            try { await WriteRecordAsync(id + "-result.json", result); } catch (Exception ex) { CleanupStatus.Text += " Log failed: " + ex.Message; }
+        }
+        catch (Exception ex) { CleanupStatus.Text = "Cleanup stopped: " + ex.Message; }
+        finally { _busy = false; }
+    }
+
+    private static async Task WriteRecordAsync(string name, object value)
+    {
+        var dir = Path.Combine(DataDir, "cleanup-history"); Directory.CreateDirectory(dir);
+        await using var stream = new FileStream(Path.Combine(dir, name), FileMode.CreateNew, FileAccess.Write, FileShare.None);
+        await JsonSerializer.SerializeAsync(stream, value); await stream.FlushAsync();
+    }
+
+    private async void Audit_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy || sender is not Button { Tag: string command } || command is not ("enable-audit" or "disable-audit" or "audit-status")) return;
+        _busy = true;
+        try
+        {
+            var exe = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "cli", "guardian.exe"));
+            var info = new ProcessStartInfo(exe) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+            info.ArgumentList.Add(command);
+            using var p = Process.Start(info) ?? throw new InvalidOperationException("Could not start audit control.");
+            var output = p.StandardOutput.ReadToEndAsync(); var error = p.StandardError.ReadToEndAsync();
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            await p.WaitForExitAsync(timeout.Token);
+            AuditStatus.Text = p.ExitCode == 0 ? (await output).Trim() : (await error).Trim();
+        }
+        catch (Exception ex) { AuditStatus.Text = "Audit control: " + ex.Message; }
+        finally { _busy = false; }
+    }
+
+    private void Settings_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string uri }) return;
+        try { Process.Start(new ProcessStartInfo(uri) { UseShellExecute = true }); }
+        catch (Exception ex) { Status.Text = ex.Message; }
+    }
+
+    private void Reports_Click(object sender, RoutedEventArgs e)
+    {
+        try { Directory.CreateDirectory(DataDir); Process.Start(new ProcessStartInfo(DataDir) { UseShellExecute = true }); }
+        catch (Exception ex) { Status.Text = ex.Message; }
+    }
+}

@@ -35,3 +35,7 @@ Baseline 0e706d76: Core tests, static analysis, CodeQL and every C# build passed
 - Smoke test now launches installed WinUI and checks a responsive main window; validates clean exit and preservation of local report on uninstall. Task removal is independent of SQLite and stops only its own registered running task.
 - CPU and RAM advice uses measured evidence, unknown process CPU is null, battery charge/AC status uses GetSystemPowerStatus. Startup inventory without impact is review-only; matching names alone cannot justify uninstallation. Add regression tests for pressure, unmeasured startup and same-size replacement after cleanup preview.
 - Remove misleading recovery/retention controls and duplicate startup navigation. Current preview still requires physical interactive and resource validation; no signing certificate.
+
+## v0.4 desktop recovery (pending CI)
+- 3a33910: installed WinUI crashes with 0xc000027b; do not distribute that build or assume earlier package GUI works. Replaced canonical installer front end with native WPF while preserving old source and CI compilation. WPF integrates existing scan/recommendation/selected cleanup and opt-in scheduled audit. Same application ID and install paths for upgrade. Retain mandatory actual installed-window launch smoke test.
+- Personal unsigned package authorized by owner; no signing gate, no security bypass. No automated third-party disabling, and no performance improvement claim without measurements.

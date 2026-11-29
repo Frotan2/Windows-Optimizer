@@ -12,7 +12,7 @@ try {
     $cli = Join-Path $dest 'cli\guardian.exe'
     $app = Join-Path $dest 'app\SystemGuardian.exe'
     if (-not (Test-Path $app) -or -not (Test-Path $cli)) { throw 'Missing installed application files.' }
-    # Verify the installed WinUI process creates a responsive main window.
+    # Verify the installed desktop process creates a responsive main window.
     $started = Get-Date
     $ui = Start-Process -FilePath $app -WorkingDirectory (Split-Path $app) -PassThru
     try {
@@ -25,7 +25,7 @@ try {
             if ($ui.MainWindowHandle -ne [IntPtr]::Zero -and $ui.Responding) { $ready = $true; break }
         } while ((Get-Date) -lt $deadline)
         if (-not $ready) { throw 'Installed UI did not expose a responsive main window.' }
-        Write-Host "Installed WinUI main window verified: $($ui.MainWindowTitle)"
+        Write-Host "Installed desktop main window verified: $($ui.MainWindowTitle)"
     } catch {
         Get-WinEvent -FilterHashtable @{ LogName='Application'; StartTime=$started } -ErrorAction SilentlyContinue |
             Where-Object { $_.Message -match 'SystemGuardian|Microsoft.UI.Xaml|WindowsAppRuntime' } |

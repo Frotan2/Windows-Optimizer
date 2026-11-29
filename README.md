@@ -3,6 +3,7 @@
 **Unsigned experimental preview, not a stable release.** Supported target: x64 Windows; exact OS, hardware, and interactive UI compatibility remain to be verified on the owner's machine. Install only after the exact commit has passing CI, initially in an isolated Windows environment. Do not bypass Windows security warnings.
 
 ## Available features
+The canonical desktop now uses native WPF; previous WinUI source is retained for investigation and not packaged.
 - Local CPU/RAM/disk/battery readings with unavailable values distinguished; inventory of observed startup entries and large process working sets.
 - Read-only recommendations for measured RAM/disk pressure, review-only startup inventory, and possible duplicate entries; supported Windows Settings links for startup, software, storage, power, updates and security.
 - Explicit opt-in current-user scheduled audit, idle and AC power only; latest aggregate CPU/RAM report stays local. Disable it at any time. Uninstall removes the owned task and retains reports.
@@ -12,7 +13,7 @@
 Automated changes to third-party apps, startup or services, privileged broker, system-wide service, rollback execution, automatic power profiles, verified GPU/thermal/SMART sensor integration, external AI control, signed updates. Architecture documents describe intended design, not shipped capabilities.
 
 ## Build and test
-The canonical Windows build is `installer/build.ps1` (requires .NET SDK and Inno Setup on build machine). The generated installer packages self-contained WinUI and CLI; the end user does not need an SDK. The CI workflow runs Core tests, Windows safety integration tests, Pester, compilation and actual installer/WinUI launch/CLI/task lifecycle smoke tests. No stable release publication is enabled.
+The canonical Windows build is `installer/build.ps1` (requires .NET SDK and Inno Setup on build machine). The generated installer packages self-contained WPF and CLI; the end user does not need an SDK. The CI workflow runs Core tests, Windows safety integration tests, Pester, compilation and actual installer/WPF launch/CLI/task lifecycle smoke tests. No stable release publication is enabled.
 
 - `dotnet test tests/SystemGuardian.Core.Tests -c Release`
 - `dotnet test tests/SystemGuardian.Windows.Tests -c Release` (Windows NTFS only; isolated fixtures)
