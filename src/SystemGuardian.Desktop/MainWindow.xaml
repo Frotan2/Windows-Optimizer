@@ -2,7 +2,7 @@
   <DockPanel Margin="22">
     <Border DockPanel.Dock="Top" Background="#162D40" CornerRadius="12" Padding="20" Margin="0,0,0,14">
       <Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-        <StackPanel><TextBlock Text="SYSTEM GUARDIAN" Foreground="White" FontSize="25" FontWeight="Bold"/><TextBlock Text="Local maintenance • Personal edition • 0.4.2 preview" Foreground="#C1D9DD" Margin="0,5,0,0"/></StackPanel>
+        <StackPanel><TextBlock Text="SYSTEM GUARDIAN" Foreground="White" FontSize="25" FontWeight="Bold"/><TextBlock Text="Local maintenance • Personal edition • 0.5.0 preview" Foreground="#C1D9DD" Margin="0,5,0,0"/></StackPanel>
         <Button Grid.Column="1" Content="Refresh" Click="Refresh_Click" VerticalAlignment="Center"/>
       </Grid>
     </Border>
@@ -37,6 +37,15 @@
           <ItemsControl x:Name="Recommendations"><ItemsControl.ItemTemplate><DataTemplate><Border Style="{StaticResource Card}"><StackPanel><TextBlock Text="{Binding Title}" FontSize="18" FontWeight="SemiBold"/><TextBlock Text="{Binding Description}" Margin="0,7"/><TextBlock Text="{Binding Reason}" Margin="0,0,0,7"/><TextBlock Text="{Binding SafeAlternative}" Foreground="{StaticResource Accent}"/></StackPanel></Border></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
           <TextBlock Text="Review using Windows" Style="{StaticResource Section}"/>
           <WrapPanel><Button Content="Startup apps" Tag="ms-settings:startupapps" Click="Settings_Click"/><Button Content="Installed apps" Tag="ms-settings:appsfeatures" Click="Settings_Click"/><Button Content="Windows Security" Tag="windowsdefender:" Click="Settings_Click"/><Button Content="Windows Update" Tag="ms-settings:windowsupdate" Click="Settings_Click"/></WrapPanel>
+        </StackPanel></ScrollViewer>
+      </TabItem>
+      <TabItem Header="Startup">
+        <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="10">
+          <TextBlock Text="Startup review and recovery" Style="{StaticResource Section}"/>
+          <TextBlock Text="Review current-user Run entries. Only recognized standard Spotify and Steam commands are eligible for individually approved removal. Other entries, services, drivers and work apps are review-only. Removing a Run value does not uninstall or stop an app; it affects that registration at next sign-in. Windows may have other startup registrations." Margin="0,0,0,12"/>
+          <WrapPanel><Button Content="Scan startup" Click="StartupScan_Click"/><Button Content="Remove selected registration..." Click="StartupDisable_Click"/><Button Content="Restore saved registration..." Click="StartupRestore_Click"/><Button Content="Windows Startup settings" Tag="ms-settings:startupapps" Click="Settings_Click"/></WrapPanel>
+          <ListBox x:Name="StartupEntries" DisplayMemberPath="Display" Height="320" ScrollViewer.HorizontalScrollBarVisibility="Auto"/>
+          <TextBlock x:Name="StartupStatus" Text="No changes made. Restore saved entries before uninstalling." Margin="0,10"/>
         </StackPanel></ScrollViewer>
       </TabItem>
       <TabItem Header="Storage">

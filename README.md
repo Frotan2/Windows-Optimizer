@@ -11,6 +11,8 @@ The canonical desktop now uses native WPF; previous WinUI source is retained for
 
 - Optional explicit power-plan changes with previous-plan recovery and readback; High Performance requires verified AC at activation. No automatic changes. Restore before uninstall; Windows Power Options remains available.
 
+- Current-user Run inventory with narrowly allowlisted, individually confirmed removal and saved-value restore for known standard Spotify/Steam commands. No other app or service is changed; external conflicts block restore. Windows registry does not provide atomic compare-and-delete; close the relevant app/settings before changing its registration. Restore before uninstall.
+
 ## Not available
 Automated changes to third-party apps, startup or services, privileged broker, system-wide service, general app/service rollback, automatic workload-driven power profiles, verified physical GPU compatibility, CPU temperature and SMART integration, external AI control, automatic updates. The owner accepts unsigned personal builds, but Windows security controls must remain enabled. Architecture documents describe intended design, not shipped capabilities.
 

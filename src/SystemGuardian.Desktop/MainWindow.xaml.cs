@@ -16,6 +16,7 @@ public partial class MainWindow : Window
     private readonly WindowsPlatformAdapter _platform = new(NullLogger<WindowsPlatformAdapter>.Instance);
     private readonly SafeTempCleaner _cleaner = new();
     private readonly PowerPlanManager _power = new();
+    private readonly StartupManager _startup = new();
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(15) };
     private TempCleanupPreview? _preview;
     private bool _refreshing, _busy, _closed;
@@ -207,6 +208,46 @@ public partial class MainWindow : Window
             PowerStatus.Text = _power.Restore(true);
         }
         catch (Exception ex) { PowerStatus.Text = ex.Message; }
+    }
+
+    private void StartupScan_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy) return;
+        try
+        {
+            StartupEntries.ItemsSource = _startup.List();
+            StartupStatus.Text = "Observed current-user Run entries only. No changes made.";
+        }
+        catch (Exception ex) { StartupStatus.Text = ex.Message; }
+    }
+
+    private void StartupDisable_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy || StartupEntries.SelectedItem is not StartupEntry entry) return;
+        if (!entry.Eligible || entry.Saved) { StartupStatus.Text = "This entry is review-only or has a pending recovery record."; return; }
+        _busy = true;
+        try
+        {
+            if (MessageBox.Show(this, $"Remove only this startup registration?\n{entry.Name}\n{entry.Command}\nThe app stays installed. Its original registration will be saved locally.", "Confirm startup change", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+            StartupStatus.Text = _startup.Disable(entry, true);
+            StartupEntries.ItemsSource = _startup.List();
+        }
+        catch (Exception ex) { StartupStatus.Text = ex.Message; }
+        finally { _busy = false; }
+    }
+
+    private void StartupRestore_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy || StartupEntries.SelectedItem is not StartupEntry entry || !entry.Saved) return;
+        _busy = true;
+        try
+        {
+            if (MessageBox.Show(this, $"Restore the saved startup registration for {entry.Name}?", "Confirm restore", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+            StartupStatus.Text = _startup.Restore(entry.Name, true);
+            StartupEntries.ItemsSource = _startup.List();
+        }
+        catch (Exception ex) { StartupStatus.Text = ex.Message; }
+        finally { _busy = false; }
     }
 
     private void Settings_Click(object sender, RoutedEventArgs e)

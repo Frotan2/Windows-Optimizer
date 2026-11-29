@@ -60,3 +60,7 @@ Baseline 0e706d76: Core tests, static analysis, CodeQL and every C# build passed
 - cc929ce CI 46257856538 and CodeQL 46257856543 passed: 35 Core, 17 Windows and 13 Pester tests (65 total), installed WPF launch, uninstall and task lifecycle. GPU CSV parsing tested; physical NVIDIA hardware not available on CI.
 - CodeQL previously excluded UI; now explicitly compiles shipped WPF and worker during extraction. Add WPF, worker and Windows test projects to solution. Prevent closing desktop during confirmed operations. New full CI required.
 - Owner permits unsigned personal distribution; checksum verification remains. No automatic third-party app/service changes, no general rollback, no verified target speedup or unattended destructive operations.
+
+## v0.5 startup recovery (pending CI)
+- Verified 0a6b797 CI 46258313952 and expanded CodeQL 46258313878: 35 Core + 19 Windows + 13 Pester, installed UI/worker and uninstall passed. Artifact 15308529004.
+- Current-user Run inventory and individual opt-in removal/restore for exact standard Spotify/Steam REG_SZ commands only; no arbitrary registry paths or services. Durable original value, readback, external conflict checks. No automatic startup mutation. Registry read/check/write is not atomic against external programs; this limitation is documented. Tests use fake backend; installed smoke reads real inventory only. No changes to owner laptop.

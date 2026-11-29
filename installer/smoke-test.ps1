@@ -39,6 +39,8 @@ try {
         }
         $ui.Dispose()
     }
+    & $cli startup-status
+    if ($LASTEXITCODE -ne 0) { throw 'Startup inventory failed.' }
     & $cli power-status
     if ($LASTEXITCODE -ne 0) { throw 'Native power status failed.' }
     & $cli benchmark
