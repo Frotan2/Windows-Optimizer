@@ -101,17 +101,17 @@ internal static class ScheduledAudit
 
     internal static void Disable()
     {
-        // Cancel any pending approved cleanup before disabling or uninstalling the worker.
-        _ = new DeferredCleanup().Cancel();
+        // First disable the owned task, then cancel pending work. Never modify a conflicting task.
         using var ts = new TaskService();
         var task = ts.GetTask(Name);
-        if (task is null) { Console.WriteLine("Scheduled audit is off."); return; }
+        if (task is null) { _ = new DeferredCleanup().Cancel(); Console.WriteLine("Scheduled audit is off."); return; }
         if (!IsOwned(task)) throw new InvalidOperationException("A conflicting task exists. It was not modified.");
         task.Enabled = false;
         if (task.State == TaskState.Running) task.Stop();
         ts.RootFolder.DeleteTask(Name);
         if (ts.GetTask(Name) is not null) throw new InvalidOperationException("Scheduled audit removal could not be verified.");
-        Console.WriteLine("Scheduled audit disabled and removed. Previous local report retained.");
+        _ = new DeferredCleanup().Cancel();
+        Console.WriteLine("Scheduled audit disabled and removed; pending cleanup cancelled. Previous local report retained.");
     }
 
     internal static void Status()
@@ -181,7 +181,21 @@ internal static class ScheduledAudit
         if (deferred.Status().State == "Pending")
         {
             // Revalidate the opted-in task, resource limits, power, input and protected workloads.
-            bool Guard() => task.Enabled && IsOwned(task) && MaintenanceConditions.Ready(cpu, ram);
+            bool Guard()
+            {
+                try
+                {
+                    if (!MaintenanceConditions.PowerIdle()) return false;
+                    using var freshService = new TaskService();
+                    var freshTask = freshService.GetTask(Name);
+                    if (freshTask is null || !freshTask.Enabled || !IsOwned(freshTask)) return false;
+                    var measured = NativeMetrics.CollectAsync(timeout.Token).GetAwaiter().GetResult();
+                    var currentCpu = measured.FirstOrDefault(m => m.Kind == MetricKind.CpuUsagePercent && m.HasValue)?.Value;
+                    var currentRam = measured.FirstOrDefault(m => m.Kind == MetricKind.RamUsedPercent && m.HasValue)?.Value;
+                    return MaintenanceConditions.Ready(currentCpu, currentRam);
+                }
+                catch { return false; }
+            }
             _ = deferred.RunWhenReady(Guard);
         }
     }

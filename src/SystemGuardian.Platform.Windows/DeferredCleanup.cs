@@ -107,7 +107,10 @@ public sealed class DeferredCleanup
         File.Move(Pending, Claimed);
         var result = matched.Length == 0 ? new TempCleanupResult(Array.Empty<TempCleanupItemResult>())
             : _cleaner.DeleteSelectedCore(fresh, matched, true, guard);
-        var detail = $"Verified deleted: {result.Deleted}; skipped: {result.Skipped + plan.Files.Count - matched.Length}; unverified: {result.Unverified}; logical bytes removed: {result.DeletedLogicalBytes:N0}. No automatic retry.";
+        var unmatched = plan.Files.Where(f => !matched.Any(c => string.Equals(c.Name, f.Name, StringComparison.Ordinal) && c.Identity == f.Identity))
+            .Select(f => new TempCleanupItemResult(f.Name, TempCleanupOutcome.Skipped, 0, "Exact approved identity was not present in the fresh eligible preview."));
+        result = new TempCleanupResult(result.Items.Concat(unmatched).ToArray());
+        var detail = $"Verified deleted: {result.Deleted}; skipped: {result.Skipped}; unverified: {result.Unverified}; logical bytes removed: {result.DeletedLogicalBytes:N0}. No automatic retry.";
         var tmp = Receipt + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {

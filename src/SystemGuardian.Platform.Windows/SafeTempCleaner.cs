@@ -132,12 +132,18 @@ public sealed class SafeTempCleaner
             using var root = OpenRoot(out var signature);
             if (signature != preview.Root) throw new InvalidOperationException("Temp directory identity changed. Nothing was deleted.");
             var results = new List<TempCleanupItemResult>();
+            bool stopped = false;
             foreach (var candidate in selected)
             {
                 bool requested = false;
                 try
                 {
-                    if (continueCheck is not null && !continueCheck()) { results.Add(Skip(candidate, "Maintenance conditions no longer met.")); continue; }
+                    if (stopped || (continueCheck is not null && !continueCheck()))
+                    {
+                        stopped = true;
+                        results.Add(Skip(candidate, "Maintenance conditions no longer met; remaining batch stopped."));
+                        continue;
+                    }
                     using (var handle = OpenEligible(candidate.Name, signature, out var current))
                     {
                         if (handle is null || current != candidate.Identity)

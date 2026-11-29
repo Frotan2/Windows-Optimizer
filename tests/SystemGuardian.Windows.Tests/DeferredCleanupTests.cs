@@ -59,13 +59,37 @@ public sealed class DeferredCleanupTests : IDisposable
     [Fact]
     public void Guard_is_rechecked_before_each_deletion()
     {
-        var path = Make("keep.tmp");
+        var path = Make("keep.tmp"); var second = Make("other.tmp");
         var cleaner = new SafeTempCleaner(Files); var p = cleaner.Preview();
         var manager = new DeferredCleanup(cleaner, Data);
         manager.Queue(p, p.Items, true);
         int checks = 0;
-        Assert.Equal("Finished", manager.RunWhenReady(() => ++checks <= 2).State);
+        Assert.Equal("Finished", manager.RunWhenReady(() => ++checks != 3).State);
+        Assert.Equal(3, checks);
+        Assert.True(File.Exists(path)); Assert.True(File.Exists(second));
+    }
+
+    [Fact]
+    public void Expired_and_interrupted_approvals_never_execute()
+    {
+        var path = Make("keep.tmp");
+        var cleaner = new SafeTempCleaner(Files);
+        var manager = new DeferredCleanup(cleaner, Data);
+        var preview = cleaner.Preview();
+        manager.Queue(preview, preview.Items, true);
+        var pending = Path.Combine(Data, "pending.json");
+        var plan = System.Text.Json.JsonSerializer.Deserialize<DeferredApproval>(File.ReadAllText(pending))!;
+        File.WriteAllText(pending, System.Text.Json.JsonSerializer.Serialize(plan with { ApprovedUtc = DateTimeOffset.UtcNow.AddHours(-25) }));
+        Assert.Equal("Expired", manager.RunWhenReady(() => true).State);
         Assert.True(File.Exists(path));
+        preview = cleaner.Preview();
+        manager.Queue(preview, preview.Items, true);
+        File.Move(pending, Path.Combine(Data, "claimed.json"));
+        Assert.Equal("Interrupted", manager.RunWhenReady(() => true).State);
+        Assert.Equal("Interrupted", manager.Status().State);
+        Assert.True(File.Exists(path));
+        manager.Cancel();
+        Assert.Equal("None", manager.RunWhenReady(() => true).State);
     }
 
     [Fact]
