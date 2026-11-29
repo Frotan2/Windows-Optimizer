@@ -64,3 +64,7 @@ Baseline 0e706d76: Core tests, static analysis, CodeQL and every C# build passed
 ## v0.5 startup recovery (pending CI)
 - Verified 0a6b797 CI 46258313952 and expanded CodeQL 46258313878: 35 Core + 19 Windows + 13 Pester, installed UI/worker and uninstall passed. Artifact 15308529004.
 - Current-user Run inventory and individual opt-in removal/restore for exact standard Spotify/Steam REG_SZ commands only; no arbitrary registry paths or services. Durable original value, readback, external conflict checks. No automatic startup mutation. Registry read/check/write is not atomic against external programs; this limitation is documented. Tests use fake backend; installed smoke reads real inventory only. No changes to owner laptop.
+
+## Upgrade validation
+- Added mandatory CI upgrade from source-pinned verified 0.4.2 (not an expiring historical artifact). Install old package, enable its task, produce local report, install new package in same path, check newer file version, unchanged report, owned task path, worker append and clean uninstall. Verify current package SHA-256 before testing. Current CI pending. Installer artifact retention 30 days; no stable release published.
+- Startup allowlist accepts only quoted exact known commands; unknown variants are review-only. No arbitrary registry mutation or shell execution.

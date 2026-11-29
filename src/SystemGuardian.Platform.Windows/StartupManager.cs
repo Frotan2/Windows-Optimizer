@@ -36,8 +36,8 @@ public sealed class StartupManager
         var steam = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "Steam", "steam.exe");
         return new(StringComparer.OrdinalIgnoreCase)
         {
-            ["Spotify"] = new[] { $"\"{spotify}\" --autostart", $"\"{spotify}\"", spotify + " --autostart" },
-            ["Steam"] = new[] { $"\"{steam}\" -silent", steam + " -silent" }
+            ["Spotify"] = new[] { $"\"{spotify}\" --autostart", $"\"{spotify}\"" },
+            ["Steam"] = new[] { $"\"{steam}\" -silent" }
         };
     }
 

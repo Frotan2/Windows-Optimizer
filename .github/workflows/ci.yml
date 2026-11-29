@@ -180,7 +180,7 @@ jobs:
             installer/dist/SystemGuardian-Setup-x64.exe
             installer/dist/SHA256SUMS.txt
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 30
 
   analyze:
     name: Static analysis
@@ -194,3 +194,34 @@ jobs:
         run: dotnet format --verify-no-changes --verbosity diagnostic || echo "::warning::Formatting deviations detected."
       - name: Build core with warnings-as-errors
         run: dotnet build src/SystemGuardian.Core -c Release /p:TreatWarningsAsErrors=true --nologo
+
+
+  upgrade-test:
+    name: Upgrade from verified 0.4.2
+    needs: windows-build
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: 0a6b7978f0a79120b3ddd01fcb908dbf1a1bb84e
+          path: upgrade-baseline
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - uses: actions/download-artifact@v4
+        with:
+          name: system-guardian-unsigned-preview-x64
+          path: current-package
+      - name: Build pinned previous release
+        shell: pwsh
+        run: |
+          & upgrade-baseline/installer/build.ps1
+      - name: Verify package integrity and actual in-place upgrade
+        shell: pwsh
+        run: |
+          $expected = ((Get-Content current-package/SHA256SUMS.txt -Raw).Trim() -split '\s+')[0]
+          $actual = (Get-FileHash current-package/SystemGuardian-Setup-x64.exe -Algorithm SHA256).Hash
+          if ($expected -ne $actual) { throw 'Installer checksum mismatch.' }
+          & installer/upgrade-test.ps1 -PreviousSetup upgrade-baseline/installer/dist/SystemGuardian-Setup-x64.exe -CurrentSetup current-package/SystemGuardian-Setup-x64.exe
