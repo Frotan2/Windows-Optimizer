@@ -3,6 +3,8 @@ using SystemGuardian.Core.Platform.Windows;
 using SystemGuardian.Core.Safety;
 using Microsoft.Win32;
 using Microsoft.Win32.TaskScheduler;
+// Disambiguate: the TaskScheduler namespace also defines a Task type.
+using Task = System.Threading.Tasks.Task;
 
 namespace SystemGuardian.PrivilegeBroker;
 
@@ -33,7 +35,7 @@ public sealed class OperationCatalog
     public Task<OperationResult> ExecuteAsync(OperationPlan plan, CancellationToken ct) =>
         _handlers.TryGetValue(plan.OperationKey, out var h) ? h(plan, ct) : Task.FromResult(OperationResult.Fail($"Unknown operation '{plan.OperationKey}'."));
 
-    private static async Task<OperationResult> DisableStartupItemAsync(OperationPlan plan, CancellationToken ct)
+    private static Task<OperationResult> DisableStartupItemAsync(OperationPlan plan, CancellationToken ct)
     {
         var names = plan.Parameters.GetValueOrDefault("names", "").Split(';', StringSplitOptions.RemoveEmptyEntries);
         int removed = 0;
@@ -48,10 +50,10 @@ public sealed class OperationCatalog
                 if (key.GetValue(n) is not null) { key.DeleteValue(n, false); removed++; }
             }
         }
-        return OperationResult.Ok($"Removed {removed} startup entry(ies).");
+        return Task.FromResult(OperationResult.Ok($"Removed {removed} startup entry(ies)."));
     }
 
-    private static async Task<OperationResult> ThrottleProcessAsync(OperationPlan plan, CancellationToken ct)
+    private static Task<OperationResult> ThrottleProcessAsync(OperationPlan plan, CancellationToken ct)
     {
         var pids = plan.Parameters.GetValueOrDefault("pids", "").Split(';', StringSplitOptions.RemoveEmptyEntries);
         int touched = 0;
@@ -67,7 +69,7 @@ public sealed class OperationCatalog
             }
             catch { /* access denied / exited */ }
         }
-        return OperationResult.Ok($"Lowered priority for {touched} process(es) (temporary).");
+        return Task.FromResult(OperationResult.Ok($"Lowered priority for {touched} process(es) (temporary)."));
     }
 
     private static async Task<OperationResult> UninstallApplicationAsync(OperationPlan plan, CancellationToken ct)
@@ -112,15 +114,15 @@ public sealed class OperationCatalog
         return null;
     }
 
-    private static async Task<OperationResult> DisableScheduledTaskAsync(OperationPlan plan, CancellationToken ct)
+    private static Task<OperationResult> DisableScheduledTaskAsync(OperationPlan plan, CancellationToken ct)
     {
         var name = plan.Parameters.GetValueOrDefault("name", "");
-        if (string.IsNullOrWhiteSpace(name)) return OperationResult.Fail("Missing task name.");
+        if (string.IsNullOrWhiteSpace(name)) return Task.FromResult(OperationResult.Fail("Missing task name."));
         using var ts = new TaskService();
         var task = ts.GetTask(name);
-        if (task is null) return OperationResult.Fail("Task not found.");
+        if (task is null) return Task.FromResult(OperationResult.Fail("Task not found."));
         task.Enabled = false;
-        return OperationResult.Ok($"Disabled scheduled task '{name}'.");
+        return Task.FromResult(OperationResult.Ok($"Disabled scheduled task '{name}'."));
     }
 
     private static async Task<OperationResult> SetPowerPlanAsync(OperationPlan plan, CancellationToken ct)
@@ -143,9 +145,9 @@ public sealed class OperationCatalog
                                   : OperationResult.Fail("powercfg failed.");
     }
 
-    private static async Task<OperationResult> CreateRestorePointAsync(OperationPlan plan, CancellationToken ct)
+    private static Task<OperationResult> CreateRestorePointAsync(OperationPlan plan, CancellationToken ct)
     {
         var id = RestorePointHelper.Create(plan.Parameters.GetValueOrDefault("description", "System Guardian"));
-        return id is null ? OperationResult.Fail("Restore point creation unavailable.") : OperationResult.Ok($"Restore point {id} created.");
+        return Task.FromResult(id is null ? OperationResult.Fail("Restore point creation unavailable.") : OperationResult.Ok($"Restore point {id} created."));
     }
 }

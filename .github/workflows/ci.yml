@@ -80,18 +80,12 @@ jobs:
             $body += "No failed-test markers found in test.log. The test host may have crashed or the output format changed — inspect the uploaded `test.log` artifact."
           }
           $body += "`nFull log: see the `core-test-results` artifact (test.log + TRX)."
-          $tmp = [System.IO.Path]::GetTempFileName()
-          try {
-            [System.IO.File]::WriteAllText($tmp, ($body | ConvertTo-Json -Compress))
-            & curl.exe -sS -f -X POST "https://api.github.com/repos/$env:GITHUB_REPOSITORY/issues/$prNumber/comments" `
-              -H "Authorization: Bearer $env:GITHUB_TOKEN" -H "Accept: application/vnd.github+json" `
-              -H "Content-Type: application/json" --data-binary "@$tmp"
-            if ($LASTEXITCODE -ne 0) {
-              Write-Output "::warning::Failed to post digest to PR #$prNumber (curl exit $LASTEXITCODE)."
-            } else {
-              Write-Output "Posted failure digest to PR #$prNumber."
-            }
-          } finally { Remove-Item $tmp -ErrorAction SilentlyContinue }
+          & gh issue comment $prNumber --repo $env:GITHUB_REPOSITORY --body $body
+          if ($LASTEXITCODE -ne 0) {
+            Write-Output "::warning::Failed to post digest to PR #$prNumber (gh exit $LASTEXITCODE)."
+          } else {
+            Write-Output "Posted failure digest to PR #$prNumber."
+          }
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@v4
@@ -210,18 +204,12 @@ jobs:
             }
           }
           $body += "Full logs: see the `windows-build-logs` artifact."
-          $tmp = [System.IO.Path]::GetTempFileName()
-          try {
-            [System.IO.File]::WriteAllText($tmp, ($body | ConvertTo-Json -Compress))
-            & curl.exe -sS -f -X POST "https://api.github.com/repos/$env:GITHUB_REPOSITORY/issues/$prNumber/comments" `
-              -H "Authorization: Bearer $env:GITHUB_TOKEN" -H "Accept: application/vnd.github+json" `
-              -H "Content-Type: application/json" --data-binary "@$tmp"
-            if ($LASTEXITCODE -ne 0) {
-              Write-Output "::warning::Failed to post digest to PR #$prNumber (curl exit $LASTEXITCODE)."
-            } else {
-              Write-Output "Posted failure digest to PR #$prNumber."
-            }
-          } finally { Remove-Item $tmp -ErrorAction SilentlyContinue }
+          & gh issue comment $prNumber --repo $env:GITHUB_REPOSITORY --body $body
+          if ($LASTEXITCODE -ne 0) {
+            Write-Output "::warning::Failed to post digest to PR #$prNumber (gh exit $LASTEXITCODE)."
+          } else {
+            Write-Output "Posted failure digest to PR #$prNumber."
+          }
       - name: Upload build & Pester logs
         if: always()
         uses: actions/upload-artifact@v4
