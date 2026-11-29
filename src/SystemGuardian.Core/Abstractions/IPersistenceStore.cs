@@ -15,6 +15,7 @@ public interface IPersistenceStore : IAsyncDisposable
     Task<IReadOnlyList<Recommendation>> GetActiveRecommendationsAsync(CancellationToken cancellationToken = default);
 
     Task SaveRollbackAsync(RollbackRecord record, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<RollbackRecord>> GetRollbacksAsync(CancellationToken cancellationToken = default);
 
     Task<ProtectionList> GetProtectionListAsync(CancellationToken cancellationToken = default);
     Task SaveProtectionListAsync(ProtectionList list, CancellationToken cancellationToken = default);

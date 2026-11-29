@@ -24,6 +24,9 @@ public sealed record OperationPlan
 
     /// <summary>Whether this plan can be simulated without side effects.</summary>
     public bool SupportsDryRun { get; init; } = true;
+
+    /// <summary>How easily the change can be undone (used by the safety engine).</summary>
+    public Reversibility Reversibility { get; init; } = Reversibility.Automatic;
 }
 
 /// <summary>Privilege needed to carry out an operation.</summary>
