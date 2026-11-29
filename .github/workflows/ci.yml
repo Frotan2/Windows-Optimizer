@@ -142,76 +142,12 @@ jobs:
           $code = $LASTEXITCODE
           if ($code -ne 0) { & .github/scripts/Emit-BuildErrors.ps1 build-cli.log }
           exit $code
-      - name: Provide System.Security.Permissions to the XAML compiler task
-        shell: pwsh
-        run: |
-          # The in-process CompileXaml task (Microsoft.UI.Xaml.Markup.Compiler.dll)
-          # needs System.Security.Permissions 6.0.0.0, which MSBuild's task load
-          # context does not resolve from project package references. Restore
-          # first, then copy the assembly next to the task assembly so the
-          # resolver finds it.
-          dotnet restore src/SystemGuardian.App --nologo | Out-Null
-          $sp = Get-ChildItem "$env:USERPROFILE\.nuget\packages\system.security.permissions" -Recurse -Filter System.Security.Permissions.dll -ErrorAction SilentlyContinue |
-            Select-Object -First 1
-          if ($sp) {
-            $taskDir = "$env:USERPROFILE\.nuget\packages\microsoft.windowsappsdk\1.6.240829007\tools\net6.0"
-            Copy-Item $sp.FullName $taskDir -Force
-            if (Test-Path "$taskDir\System.Security.Permissions.dll") {
-              Write-Output "::notice::Copied System.Security.Permissions.dll ($($sp.FullName)) to $taskDir"
-            } else {
-              Write-Output "::error::Copy of System.Security.Permissions.dll to $taskDir failed."
-            }
-          } else {
-            Write-Output "::warning::System.Security.Permissions.dll not found in the NuGet cache."
-          }
       - name: Build WinUI app (warnings as errors)
         shell: pwsh
         run: |
-          # Detailed verbosity so the XamlCompiler child-process errors are
-          # captured in build-app.log and emitted as annotations below.
-          # /p:UseXamlCompilerExecutable=false is a GLOBAL property (the
-          # targets file reassigns it to true; global properties cannot be
-          # overridden), forcing the in-process Roslyn XAML compiler.
-          dotnet build src/SystemGuardian.App -c Release --nologo -v detailed /p:TreatWarningsAsErrors=true /p:UseXamlCompilerExecutable=false 2>&1 | Tee-Object -FilePath build-app.log
+          dotnet build src/SystemGuardian.App -c Release --nologo /p:TreatWarningsAsErrors=true 2>&1 | Tee-Object -FilePath build-app.log
           $code = $LASTEXITCODE
-          if ($code -ne 0) {
-            & .github/scripts/Emit-BuildErrors.ps1 build-app.log
-            # The XamlCompiler writes diagnostics to obj output.json, not the
-            # build log; dump any error-bearing content from the obj folder.
-            $objDir = 'src\SystemGuardian.App\obj\Release\net8.0-windows10.0.19041.0'
-            if (Test-Path $objDir) {
-              Get-ChildItem $objDir -File -ErrorAction SilentlyContinue | ForEach-Object {
-                $hits = Select-String -Path $_.FullName -Pattern '(?i)\berror\b|xls[0-9]+|exception|message' -ErrorAction SilentlyContinue
-                foreach ($h in ($hits | Select-Object -First 8)) {
-                  $line = $h.Line.Trim()
-                  if ($line.Length -gt 300) { $line = $line.Substring(0, 300) + '...' }
-                  Write-Output "::error::XamlCompilerDiag[$($_.Name)]: $line"
-                }
-              }
-              # Re-run the XamlCompiler directly to capture its stderr, which
-              # MSBuild does not forward in the build log.
-              $xc = 'C:\Users\runneradmin\.nuget\packages\microsoft.windowsappsdk\1.6.240829007\buildTransitive\..\tools\net6.0\..\net472\XamlCompiler.exe'
-              if (Test-Path $xc) {
-                Push-Location 'src\SystemGuardian.App'
-                & $xc 'obj\Release\net8.0-windows10.0.19041.0\input.json' 'obj\Release\net8.0-windows10.0.19041.0\output2.json' 2>&1 | ForEach-Object {
-                  $l = "$_"
-                  if ($l.Length -gt 300) { $l = $l.Substring(0, 300) + '...' }
-                  Write-Output "::error::XamlCompilerRun: $l"
-                }
-                Write-Output "::notice::XamlCompiler direct exit code: $LASTEXITCODE"
-                foreach ($f in @('obj\Release\net8.0-windows10.0.19041.0\input.json', 'obj\Release\net8.0-windows10.0.19041.0\output2.json')) {
-                  if (Test-Path $f) {
-                    Get-Content $f -ErrorAction SilentlyContinue | Select-Object -First 20 | ForEach-Object {
-                      $l = "$_"
-                      if ($l.Length -gt 300) { $l = $l.Substring(0, 300) + '...' }
-                      Write-Output "::notice::XamlCompilerFile[$f]: $l"
-                    }
-                  }
-                }
-                Pop-Location
-              }
-            }
-          }
+          if ($code -ne 0) { & .github/scripts/Emit-BuildErrors.ps1 build-app.log }
           exit $code
       - name: Run Pester (PowerShell module)
         shell: pwsh

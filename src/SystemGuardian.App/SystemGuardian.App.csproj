@@ -7,23 +7,19 @@
     <AssemblyName>SystemGuardian</AssemblyName>
     <UseWinUI>true</UseWinUI>
     <WindowsPackageType>None</WindowsPackageType>
-    <!-- Run the XAML compiler in-process (Roslyn task) instead of the
-         net472 XamlCompiler.exe, which fails silently under .NET Core MSBuild. -->
-    <UseXamlCompilerExecutable>false</UseXamlCompilerExecutable>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <Description>System Guardian desktop application (WinUI 3).</Description>
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.WindowsAppSDK" Version="1.6.240829007" />
+    <!-- 1.7.x ships the net8.0 XamlCompiler that runs correctly under .NET Core
+         MSBuild (1.6.x fell back to the net472 exe, which fails silently). -->
+    <PackageReference Include="Microsoft.WindowsAppSDK" Version="1.7.260224002" />
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.3.2" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="8.0.1" />
     <PackageReference Include="Microsoft.Extensions.Logging" Version="8.0.1" />
     <PackageReference Include="Microsoft.Extensions.Logging.Console" Version="8.0.1" />
-    <!-- Required by the in-process Microsoft.UI.Xaml.Markup.Compiler task
-         (CompileXaml) under .NET Core MSBuild: System.Security.Permissions 6.0.0.0. -->
-    <PackageReference Include="System.Security.Permissions" Version="6.0.0" />
   </ItemGroup>
 
   <ItemGroup>
