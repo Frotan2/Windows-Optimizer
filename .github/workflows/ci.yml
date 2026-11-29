@@ -153,7 +153,7 @@ jobs:
         shell: pwsh
         run: |
           Install-Module Pester -Force -SkipPublisherCheck -Scope CurrentUser
-          $result = Invoke-Pester tests/SystemGuardian.Tests -CI -Output Detailed -PassThru 6>&1 2>&1 | Tee-Object -FilePath pester.log
+          $result = Invoke-Pester tests/SystemGuardian.Tests -CI -Output None -PassThru 2>&1 | Tee-Object -FilePath pester.log
           $code = if ($LASTEXITCODE -ne 0) { $LASTEXITCODE } elseif ($null -ne $result -and $result.FailedCount -gt 0) { 1 } else { 0 }
           if ($code -ne 0) {
             & .github/scripts/Emit-BuildErrors.ps1 pester.log
@@ -166,6 +166,9 @@ jobs:
               foreach ($e in @($result.ErrorRecord)) {
                 if ($e) { Write-Output "::error::Pester error: $e" }
               }
+              $json = $result | ConvertTo-Json -Depth 6 -Compress
+              if ($json.Length -gt 2000) { $json = $json.Substring(0, 2000) + '...' }
+              Write-Output "::error::PesterResult: $json"
             }
           }
           exit $code
