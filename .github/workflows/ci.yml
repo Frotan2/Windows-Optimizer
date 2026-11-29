@@ -153,19 +153,18 @@ jobs:
         shell: pwsh
         run: |
           Install-Module Pester -Force -SkipPublisherCheck -Scope CurrentUser
-          Invoke-Pester tests/SystemGuardian.Tests -CI -Output Detailed 2>&1 | Tee-Object -FilePath pester.log
-          $code = $LASTEXITCODE
+          $result = Invoke-Pester tests/SystemGuardian.Tests -CI -Output Detailed -PassThru 2>&1 | Tee-Object -FilePath pester.log
+          $code = if ($LASTEXITCODE -ne 0) { $LASTEXITCODE } elseif ($null -ne $result -and $result.FailedCount -gt 0) { 1 } else { 0 }
           if ($code -ne 0) {
             & .github/scripts/Emit-BuildErrors.ps1 pester.log
-            # Pester-specific failure lines with context (the error detail
-            # follows the [-] marker on subsequent lines).
-            $pesterFails = Select-String -Path pester.log -Pattern '(?i)\[-\]|failed with|✘|✗' -Context 0,8 -ErrorAction SilentlyContinue
-            foreach ($pf in ($pesterFails | Select-Object -First 6)) {
-              $lines = @($pf.Line) + @($pf.Context.PostContext)
-              foreach ($l in $lines) {
-                $t = $l.Trim()
-                if ($t.Length -gt 300) { $t = $t.Substring(0, 300) + '...' }
-                if ($t) { Write-Output "::error::Pester: $t" }
+            # Emit the structured failure details from the Pester result object.
+            if ($null -ne $result) {
+              foreach ($f in @($result.Failed)) {
+                $msg = if ($f.FailureMessage) { $f.FailureMessage } elseif ($f.ErrorRecord) { "$($f.ErrorRecord)" } else { '' }
+                Write-Output "::error::Pester failed: $($f.Name) :: $msg"
+              }
+              foreach ($e in @($result.ErrorRecord)) {
+                if ($e) { Write-Output "::error::Pester error: $e" }
               }
             }
           }
