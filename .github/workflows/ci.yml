@@ -210,9 +210,9 @@ jobs:
             }
           }
           $body += "Full logs: see the `windows-build-logs` artifact."
-          & gh issue comment $prNumber --repo $env:GITHUB_REPOSITORY --body $body
+          $ghOut = & gh issue comment $prNumber --repo $env:GITHUB_REPOSITORY --body $body 2>&1
           if ($LASTEXITCODE -ne 0) {
-            Write-Output "::warning::Failed to post digest to PR #$prNumber (gh exit $LASTEXITCODE)."
+            Write-Output "::warning::Failed to post digest to PR #$prNumber (gh exit $LASTEXITCODE): $ghOut"
           } else {
             Write-Output "Posted failure digest to PR #$prNumber."
           }
