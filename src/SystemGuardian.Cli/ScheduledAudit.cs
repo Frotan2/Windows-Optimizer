@@ -1,0 +1,202 @@
+using System.Security.Principal;
+using System.Text.Json;
+using Microsoft.Win32.TaskScheduler;
+using SystemGuardian.Core.Abstractions;
+using SystemGuardian.Core.Models;
+using SystemGuardian.Core.Platform.Windows;
+
+namespace SystemGuardian.Cli;
+
+// A user-owned, least-privilege, opt-in scheduled audit. Only a separate, individually approved one-shot cleanup can mutate files.
+// The task is identified by SID and exact executable, argument and principal. A conflicting
+// task is never replaced or deleted. It runs only in the signed-in user's session.
+internal static class ScheduledAudit
+{
+    internal static string Name
+    {
+        get
+        {
+            using var id = WindowsIdentity.GetCurrent();
+            return "SystemGuardian-Audit-" + (id.User?.Value ?? throw new InvalidOperationException("Cannot identify current Windows user."));
+        }
+    }
+
+    private static string InstallRoot
+    {
+        get
+        {
+            var exe = Environment.ProcessPath ?? throw new InvalidOperationException("Executable path unavailable.");
+            var name = Path.GetFileName(exe);
+            if (name is not ("guardian.exe" or "guardian-worker.exe"))
+                throw new InvalidOperationException("Use the installed System Guardian application.");
+            var directory = Path.GetDirectoryName(exe) ?? throw new InvalidOperationException("Executable directory unavailable.");
+            return Path.GetFullPath(Path.Combine(directory, ".."));
+        }
+    }
+    private static string Exe => Path.Combine(InstallRoot, "worker", "guardian-worker.exe");
+    private static string LegacyExe => Path.Combine(InstallRoot, "cli", "guardian.exe");
+
+    private static string ReportPath => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SystemGuardian", "scheduled-audit.json");
+
+    private static bool IsOwned(Microsoft.Win32.TaskScheduler.Task task)
+    {
+        using var id = WindowsIdentity.GetCurrent();
+        var principal = task.Definition.Principal;
+        var user = principal.UserId;
+        var ownUser = string.Equals(user, id.Name, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(user, id.User?.Value, StringComparison.OrdinalIgnoreCase);
+        if (!ownUser && !string.IsNullOrWhiteSpace(user))
+        {
+            try { ownUser = new NTAccount(user).Translate(typeof(SecurityIdentifier)).Equals(id.User); }
+            catch (IdentityNotMappedException) { }
+        }
+        return ownUser && principal.LogonType == TaskLogonType.InteractiveToken
+            && principal.RunLevel == TaskRunLevel.LUA
+            && task.Definition.Actions.Count == 1
+            && task.Definition.Actions[0] is ExecAction action
+            && (string.Equals(action.Path, Exe, StringComparison.OrdinalIgnoreCase) || string.Equals(action.Path, LegacyExe, StringComparison.OrdinalIgnoreCase))
+            && string.Equals(action.Arguments, "scheduled-audit", StringComparison.Ordinal);
+    }
+
+    internal static void Enable()
+    {
+        if (!File.Exists(Exe)) throw new InvalidOperationException("Scheduled worker is missing. Repair the installation.");
+        using var ts = new TaskService();
+        var existing = ts.GetTask(Name);
+        if (existing is not null)
+        {
+            if (!IsOwned(existing)) throw new InvalidOperationException("A conflicting task exists. No changes were made.");
+            existing.Enabled = true;
+            if (existing.Definition.Actions[0] is ExecAction action && string.Equals(action.Path, LegacyExe, StringComparison.OrdinalIgnoreCase))
+                Console.WriteLine("Legacy audit retained. Disable and enable once to switch to the new windowless worker.");
+        }
+        else
+        {
+            using var id = WindowsIdentity.GetCurrent();
+            var td = ts.NewTask();
+            td.RegistrationInfo.Description = "System Guardian opt-in local read-only audit. No system changes.";
+            td.Principal.UserId = id.Name;
+            td.Principal.LogonType = TaskLogonType.InteractiveToken;
+            td.Principal.RunLevel = TaskRunLevel.LUA;
+            td.Settings.DisallowStartIfOnBatteries = true;
+            td.Settings.StopIfGoingOnBatteries = true;
+            td.Settings.RunOnlyIfIdle = true;
+            td.Settings.WakeToRun = false;
+            td.Settings.StartWhenAvailable = false;
+            td.Settings.ExecutionTimeLimit = TimeSpan.FromMinutes(2);
+            td.Settings.MultipleInstances = TaskInstancesPolicy.IgnoreNew;
+            var trigger = new DailyTrigger { StartBoundary = DateTime.Now.AddMinutes(10), DaysInterval = 1 };
+            trigger.Repetition.Interval = TimeSpan.FromHours(1);
+            trigger.Repetition.Duration = TimeSpan.FromDays(1);
+            td.Triggers.Add(trigger);
+            td.Actions.Add(new ExecAction(Exe, "scheduled-audit", Path.GetDirectoryName(Exe)));
+            ts.RootFolder.RegisterTaskDefinition(Name, td, TaskCreation.Create, id.Name, null, TaskLogonType.InteractiveToken);
+        }
+        var check = ts.GetTask(Name);
+        if (check is null || !IsOwned(check) || !check.Enabled)
+            throw new InvalidOperationException("Scheduled audit could not be verified.");
+        Console.WriteLine("Scheduled audit enabled. Hourly when signed in, idle and on AC power. File cleanup requires a separate exact-file approval.");
+    }
+
+    internal static void Disable()
+    {
+        // First disable the owned task, then cancel pending work. Never modify a conflicting task.
+        using var ts = new TaskService();
+        var task = ts.GetTask(Name);
+        if (task is null) { _ = new DeferredCleanup().Cancel(); Console.WriteLine("Scheduled audit is off."); return; }
+        if (!IsOwned(task)) throw new InvalidOperationException("A conflicting task exists. It was not modified.");
+        task.Enabled = false;
+        if (task.State == TaskState.Running) task.Stop();
+        ts.RootFolder.DeleteTask(Name);
+        if (ts.GetTask(Name) is not null) throw new InvalidOperationException("Scheduled audit removal could not be verified.");
+        _ = new DeferredCleanup().Cancel();
+        Console.WriteLine("Scheduled audit disabled and removed; pending cleanup cancelled. Previous local report retained.");
+    }
+
+    internal static void Status()
+    {
+        using var ts = new TaskService();
+        var task = ts.GetTask(Name);
+        if (task is not null && !IsOwned(task)) throw new InvalidOperationException("Conflicting task detected; no changes made.");
+        Console.WriteLine(task?.Enabled == true ? "Scheduled audit: ON (idle, AC power, signed in)." : "Scheduled audit: OFF.");
+        if (File.Exists(ReportPath))
+        {
+            try
+            {
+                using var doc = JsonDocument.Parse(File.ReadAllText(ReportPath));
+                var r = doc.RootElement;
+                string Percent(string key) => r.TryGetProperty(key, out var value) && value.ValueKind == JsonValueKind.Number
+                    ? value.GetDouble().ToString("0.0") + "%" : "Unavailable";
+                Console.WriteLine("Last local audit: " + r.GetProperty("timestamp").GetString());
+                Console.WriteLine("CPU: " + Percent("cpuPercent") + " | RAM: " + Percent("ramPercent"));
+                if (r.TryGetProperty("diskFreeGiB", out var disk) && disk.ValueKind == JsonValueKind.Number)
+                    Console.WriteLine($"System drive free: {disk.GetDouble():N1} GiB");
+                if (r.TryGetProperty("history", out var history) && history.ValueKind == JsonValueKind.Array)
+                    Console.WriteLine($"Stored samples: {history.GetArrayLength()} (maximum 48)");
+                if (r.TryGetProperty("recommendations", out var tips) && tips.ValueKind == JsonValueKind.Array)
+                    foreach (var tip in tips.EnumerateArray()) Console.WriteLine("- " + tip.GetString());
+            }
+            catch { Console.WriteLine("Last local report is unavailable or unreadable."); }
+        }
+    }
+
+    internal static async System.Threading.Tasks.Task RunAsync(IPlatformAdapter platform)
+    {
+        using var ts = new TaskService();
+        var task = ts.GetTask(Name);
+        if (task is null || !task.Enabled || !IsOwned(task)) return;
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(45));
+        var metrics = await platform.CollectMetricsAsync(timeout.Token).ConfigureAwait(false);
+        var cpu = metrics.FirstOrDefault(m => m.Kind == MetricKind.CpuUsagePercent && m.HasValue)?.Value;
+        var ram = metrics.FirstOrDefault(m => m.Kind == MetricKind.RamUsedPercent && m.HasValue)?.Value;
+        if (cpu is null && ram is null) throw new InvalidOperationException("No usable metrics were collected.");
+        double? freeGiB = null, freePercent = null;
+        try
+        {
+            var root = Path.GetPathRoot(Environment.SystemDirectory);
+            if (root is not null)
+            {
+                var drive = new DriveInfo(root);
+                if (drive.IsReady && drive.TotalSize > 0)
+                {
+                    freeGiB = drive.AvailableFreeSpace / 1073741824.0;
+                    freePercent = Math.Clamp(100.0 * drive.AvailableFreeSpace / drive.TotalSize, 0, 100);
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        Directory.CreateDirectory(Path.GetDirectoryName(ReportPath)!);
+        using var gate = new FileStream(ReportPath + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        var report = AuditHistory.Append(AuditHistory.Read(ReportPath), new LocalAuditSample(DateTimeOffset.UtcNow, cpu, ram, freeGiB, freePercent));
+        var payload = JsonSerializer.Serialize(report, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
+        var tmp = ReportPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            await File.WriteAllTextAsync(tmp, payload, timeout.Token).ConfigureAwait(false);
+            File.Move(tmp, ReportPath, overwrite: true);
+        }
+        finally { if (File.Exists(tmp)) File.Delete(tmp); }
+        var deferred = new DeferredCleanup();
+        if (deferred.Status().State == "Pending")
+        {
+            // Revalidate the opted-in task, resource limits, power, input and protected workloads.
+            bool Guard()
+            {
+                try
+                {
+                    if (!MaintenanceConditions.PowerIdle()) return false;
+                    using var freshService = new TaskService();
+                    var freshTask = freshService.GetTask(Name);
+                    if (freshTask is null || !freshTask.Enabled || !IsOwned(freshTask)) return false;
+                    var measured = NativeMetrics.CollectAsync(timeout.Token).GetAwaiter().GetResult();
+                    var currentCpu = measured.FirstOrDefault(m => m.Kind == MetricKind.CpuUsagePercent && m.HasValue)?.Value;
+                    var currentRam = measured.FirstOrDefault(m => m.Kind == MetricKind.RamUsedPercent && m.HasValue)?.Value;
+                    return MaintenanceConditions.Ready(currentCpu, currentRam);
+                }
+                catch { return false; }
+            }
+            _ = deferred.RunWhenReady(Guard);
+        }
+    }
+}

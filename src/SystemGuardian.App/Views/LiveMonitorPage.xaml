@@ -1,0 +1,39 @@
+<Page
+    x:Class="SystemGuardian.App.Views.LiveMonitorPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:Microsoft.UI.Xaml.Controls">
+
+    <ScrollViewer>
+        <StackPanel Padding="24" Spacing="16">
+            <TextBlock Text="Live Performance Monitor" Style="{StaticResource TitleTextBlockStyle}" />
+            <TextBlock Text="Sampled locally and safely. GPU/thermal readouts appear only when a license-compliant source is available; otherwise they are marked Unsupported." TextWrapping="Wrap" />
+
+            <Grid ColumnSpacing="16">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" /><ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Border Grid.Column="0" Padding="18" CornerRadius="10"
+                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+                    <StackPanel Spacing="8">
+                        <TextBlock Text="CPU" />
+                        <ProgressBar Value="{Binding Cpu}" Maximum="100" Height="14" />
+                        <TextBlock Text="{Binding CpuText}" />
+                    </StackPanel>
+                </Border>
+                <Border Grid.Column="1" Padding="18" CornerRadius="10"
+                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+                    <StackPanel Spacing="8">
+                        <TextBlock Text="RAM" />
+                        <ProgressBar Value="{Binding Ram}" Maximum="100" Height="14" />
+                        <TextBlock Text="{Binding RamText}" />
+                    </StackPanel>
+                </Border>
+            </Grid>
+
+            <InfoBar Title="Thermal" Message="{Binding Thermal}" IsOpen="True" Severity="Informational" />
+        </StackPanel>
+    </ScrollViewer>
+</Page>

@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>SystemGuardian.Cli</RootNamespace>
+    <AssemblyName>guardian</AssemblyName>
+    <Description>Headless CLI for System Guardian (audit, recommendations, dry-run cleanup).</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="8.0.1" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Console" Version="8.0.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\SystemGuardian.Core\SystemGuardian.Core.csproj" />
+    <ProjectReference Include="..\SystemGuardian.Platform.Windows\SystemGuardian.Platform.Windows.csproj" />
+  </ItemGroup>
+
+</Project>

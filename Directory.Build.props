@@ -1,0 +1,32 @@
+<Project>
+  <!--
+    Shared build properties for every project in the System Guardian solution.
+    Centralizes target framework, language version, nullable/implicit settings,
+    and the strict analyzer configuration that enforces the project's quality bar.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <!-- CI overrides this to true via /p:TreatWarningsAsErrors=true to enforce the quality bar. -->
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <AnalysisLevel>latest</AnalysisLevel>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <EnableNETAnalyzers>true</EnableNETAnalyzers>
+    <ContinuousIntegrationBuild Condition="'$(CI)' == 'true'">true</ContinuousIntegrationBuild>
+    <Company>System Guardian</Company>
+    <Product>System Guardian</Product>
+    <Copyright>Copyright (c) System Guardian contributors.</Copyright>
+    <RepositoryUrl>https://github.com/Frotan2/Windows-Optimizer</RepositoryUrl>
+    <PackageProjectUrl>https://github.com/Frotan2/Windows-Optimizer</PackageProjectUrl>
+    <Version>0.5.2-preview</Version>
+    <AssemblyVersion>0.5.2.0</AssemblyVersion>
+    <FileVersion>0.5.2.0</FileVersion>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+  </PropertyGroup>
+</Project>

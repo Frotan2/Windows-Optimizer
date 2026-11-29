@@ -1,0 +1,38 @@
+<Page
+    x:Class="SystemGuardian.App.Views.RecoveryCenterPage"
+    x:Name="Root"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:models="using:SystemGuardian.Core.Models">
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <TextBlock Grid.Row="0" Text="Recovery Center" Style="{StaticResource TitleTextBlockStyle}" Margin="24,16,24,0" />
+        <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="24,8" Spacing="12">
+            <Button Content="Refresh" Command="{Binding LoadCommand}" />
+            <InfoBar Title="Status" Message="{Binding Status}" IsOpen="True" Severity="Informational" />
+        </StackPanel>
+
+        <ListView Grid.Row="2" Margin="16" ItemsSource="{Binding Items}">
+            <ListView.ItemTemplate>
+                <DataTemplate x:DataType="models:RollbackRecord">
+                    <Border Margin="6" Padding="14" CornerRadius="8"
+                            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+                        <StackPanel Spacing="4" Orientation="Horizontal">
+                            <StackPanel Spacing="2">
+                                <TextBlock Text="{x:Bind OperationKey}" Style="{StaticResource SubtitleTextBlockStyle}" />
+                                <TextBlock Text="{x:Bind RecommendationId}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                <TextBlock Text="{x:Bind SystemRestorePointCreated.ToString()}" />
+                            </StackPanel>
+                            <Button Content="Undo unavailable in preview" IsEnabled="False" Margin="16,0,0,0" />
+                        </StackPanel>
+                    </Border>
+                </DataTemplate>
+            </ListView.ItemTemplate>
+        </ListView>
+    </Grid>
+</Page>

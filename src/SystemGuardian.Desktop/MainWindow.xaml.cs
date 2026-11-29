@@ -1,0 +1,357 @@
+using System.Diagnostics;
+using System.IO;
+using System.Text.Json;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Threading;
+using Microsoft.Extensions.Logging.Abstractions;
+using SystemGuardian.Core.Decisions;
+using SystemGuardian.Core.Models;
+using SystemGuardian.Core.Platform.Windows;
+
+namespace SystemGuardian.Desktop;
+
+public partial class MainWindow : Window
+{
+    private readonly WindowsPlatformAdapter _platform = new(NullLogger<WindowsPlatformAdapter>.Instance);
+    private readonly SafeTempCleaner _cleaner = new();
+    private readonly PowerPlanManager _power = new();
+    private readonly StartupManager _startup = new();
+    private IReadOnlyList<AppInventoryItem> _apps = Array.Empty<AppInventoryItem>();
+    private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(15) };
+    private TempCleanupPreview? _preview;
+    private bool _refreshing, _busy, _closed;
+    private static string DataDir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SystemGuardian");
+
+    public MainWindow()
+    {
+        InitializeComponent();
+        Hardware.Text = $"{Environment.MachineName}  •  Windows {Environment.OSVersion.Version.Build}  •  {Environment.ProcessorCount} logical processors";
+        Loaded += async (_, _) => { await RefreshAsync(true); if (!_closed) _timer.Start(); };
+        _timer.Tick += async (_, _) => await RefreshAsync(false);
+        Closing += (_, e) => { if (_busy) { e.Cancel = true; Status.Text = "An operation is in progress. Close after its result is displayed."; } };
+        Closed += (_, _) => { _closed = true; _timer.Stop(); };
+    }
+
+    private async void SmartReview_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy) return;
+        _busy = true; ReviewSummary.Text = "Review in progress..."; ReviewFindings.ItemsSource = null;
+        try
+        {
+            var review = await Task.Run(() => SmartReview.CollectAsync(_platform));
+            ReviewFindings.ItemsSource = review.Findings;
+            ReviewSummary.Text = $"Review complete at {review.Timestamp.LocalDateTime:t}. {review.Findings.Count} findings. No system changes made.";
+        }
+        catch (Exception ex) { ReviewSummary.Text = "Review failed: " + ex.Message; }
+        finally { _busy = false; }
+    }
+
+    private void History_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy) return;
+        try
+        {
+            var report = AuditHistory.Read(Path.Combine(DataDir, "scheduled-audit.json"));
+            if (report is null) { HistorySummary.Text = "No report yet. Enable optional audits in Automation."; HistoryGrid.ItemsSource = null; return; }
+            string P(double? v, string unit) => v.HasValue ? $"{v.Value:0.0}{unit}" : "Unavailable";
+            HistoryGrid.ItemsSource = (report.History ?? Array.Empty<LocalAuditSample>()).OrderByDescending(s => s.Timestamp).Take(48)
+                .Select(s => new { LocalTime = s.Timestamp.LocalDateTime.ToString("g"), Cpu = P(s.CpuPercent, "%"), Ram = P(s.RamPercent, "%"), Free = P(s.DiskFreeGiB, " GiB") }).ToArray();
+            HistorySummary.Text = $"Last audit: {report.Timestamp.LocalDateTime:g}\n" + string.Join("\n", report.Recommendations ?? Array.Empty<string>());
+        }
+        catch (Exception ex) { HistorySummary.Text = "History unavailable: " + ex.Message; HistoryGrid.ItemsSource = null; }
+    }
+
+    private async void Apps_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy) return;
+        _busy = true; AppsStatus.Text = "Reading installed entries...";
+        try
+        {
+            _apps = await Task.Run(() => _platform.CollectInstalledAppsAsync());
+            ShowApps();
+        }
+        catch (Exception ex) { AppsStatus.Text = "Inventory unavailable: " + ex.Message; }
+        finally { _busy = false; }
+    }
+
+    private void AppFilter_Changed(object sender, TextChangedEventArgs e)
+    {
+        if (AppsGrid is not null && AppsStatus is not null) ShowApps();
+    }
+
+    private void ShowApps()
+    {
+        var filter = AppFilter.Text.Trim();
+        var rows = _apps.Where(a => a.DisplayName.Contains(filter, StringComparison.OrdinalIgnoreCase) ||
+            (a.Publisher?.Contains(filter, StringComparison.OrdinalIgnoreCase) ?? false)).OrderBy(a => a.DisplayName).Take(1000)
+            .Select(a => new { Name = a.DisplayName, Publisher = a.Publisher ?? "Unknown", Version = a.Version ?? "Unknown",
+                Size = a.SizeBytes is >= 0 ? $"{a.SizeBytes.Value / 1048576.0:N1} MiB" : "Unknown" }).ToArray();
+        AppsGrid.ItemsSource = rows;
+        AppsStatus.Text = $"{rows.Length} displayed of {_apps.Count} observed entries. Inventory may be incomplete; no removal recommendation is inferred.";
+    }
+
+    private async void Refresh_Click(object sender, RoutedEventArgs e) => await RefreshAsync(true);
+
+    private async Task RefreshAsync(bool full)
+    {
+        if (_closed || _refreshing || _busy || WindowState == WindowState.Minimized) return;
+        _refreshing = true;
+        try
+        {
+            var metrics = await Task.Run(() => _platform.CollectMetricsAsync());
+            double? Value(MetricKind kind) => metrics.FirstOrDefault(m => m.Kind == kind && m.HasValue)?.Value;
+            string Percent(double? value) => value.HasValue ? $"{value:0.0}%" : "Unavailable";
+            var cpu = Value(MetricKind.CpuUsagePercent); var ram = Value(MetricKind.RamUsedPercent);
+            Cpu.Text = Percent(cpu); Ram.Text = Percent(ram);
+            CpuBar.Value = Math.Clamp(cpu ?? 0, 0, 100); RamBar.Value = Math.Clamp(ram ?? 0, 0, 100);
+            if (full)
+            {
+                var battery = await Task.Run(() => _platform.CollectBatteryAsync());
+                Battery.Text = battery.Percent is int p ? $"{p}% • {(battery.OnBattery ? "Battery" : "AC")}" : battery.Confidence.ToString();
+                var drives = await Task.Run(() => _platform.CollectDisksAsync());
+                var root = Path.GetPathRoot(Environment.SystemDirectory)?.TrimEnd('\\');
+                var drive = drives.FirstOrDefault(d => string.Equals(d.DeviceId, root, StringComparison.OrdinalIgnoreCase));
+                Disk.Text = drive is null ? "Unavailable" : $"{drive.FreeBytes / 1073741824.0:N1} GiB";
+                var processes = await Task.Run(() => _platform.CollectProcessesAsync());
+                Processes.ItemsSource = processes.OrderByDescending(p => p.CpuPercent ?? -1).ThenByDescending(p => p.WorkingSetMB).Take(20).Select(p => $"{p.Name}   •   CPU {Percent(p.CpuPercent)}   •   {p.WorkingSetMB:N0} MiB").ToArray();
+                Status.Text = $"Scan complete at {DateTime.Now:t}. Unknown readings are not treated as zero.";
+            }
+        }
+        catch (Exception ex) { Status.Text = "Scan unavailable: " + ex.Message; }
+        finally { _refreshing = false; }
+    }
+
+    private async void Gpu_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy) return;
+        _busy = true; GpuStatus.Text = "Checking NVIDIA driver...";
+        try
+        {
+            var result = await NvidiaGpuInspector.InspectAsync();
+            string Format(double? value, string unit) => value.HasValue ? $"{value.Value:0.#}{unit}" : "Unavailable";
+            GpuStatus.Text = result.Message + "\n" + string.Join("\n", result.Gpus.Select(g =>
+                $"{g.Name} • GPU {Format(g.UtilizationPercent, "%")} • VRAM {Format(g.UsedMiB, " MiB")} / {Format(g.TotalMiB, " MiB")} • {Format(g.TemperatureC, " °C")} • Driver {g.Driver}"));
+        }
+        catch (Exception ex) { GpuStatus.Text = "GPU unavailable: " + ex.Message; }
+        finally { _busy = false; }
+    }
+
+    private async void Analyze_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy) return;
+        _busy = true; Status.Text = "Analyzing...";
+        try
+        {
+            var hub = new SystemGuardian.Core.Monitoring.MonitoringHub(_platform, NullLogger<SystemGuardian.Core.Monitoring.MonitoringHub>.Instance);
+            var snapshot = await Task.Run(() => hub.CollectAsync());
+            var protection = new ProtectionList { ProcessNames = new(StringComparer.OrdinalIgnoreCase) { "ffmpeg", "python", "pythonw", "code", "devenv", "dotnet", "msbuild", "chrome", "msedge", "terminal64", "metatrader", "resolve", "blender", "Adobe Premiere Pro", "NVIDIA", "nvcontainer", "System", "Idle" }, AppNames = new(StringComparer.OrdinalIgnoreCase) {
+                "NVIDIA", "NVIDIA App", "HP Support Assistant", "HP System Event Utility", "Python", "Git", "FFmpeg",
+                "Adobe Premiere Pro", "DaVinci Resolve", "MetaTrader 5", "Microsoft Visual Studio", "Microsoft Edge",
+                "Google Chrome", "Docker Desktop" }};
+            var engine = new DecisionEngine(DecisionEngine.DefaultRules(), NullLogger<DecisionEngine>.Instance);
+            var results = await engine.AnalyzeAsync(snapshot, protection);
+            Recommendations.ItemsSource = results;
+            Status.Text = $"{results.Count} advisory recommendations. Review evidence before making any change.";
+        }
+        catch (Exception ex) { Status.Text = "Analysis failed: " + ex.Message; }
+        finally { _busy = false; }
+    }
+
+    private async void Preview_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy) return;
+        _busy = true; _preview = null; Files.ItemsSource = null; CleanupStatus.Text = "Checking files...";
+        try
+        {
+            _preview = await Task.Run(() => _cleaner.Preview());
+            Files.ItemsSource = _preview.Items;
+            CleanupStatus.Text = $"{_preview.Items.Count} eligible files; {_preview.Items.Sum(f => f.SizeBytes) / 1048576.0:N2} MiB logical size. Select individually. Preview expires in five minutes." + (_preview.Limited ? " Scan bounded; more files may exist." : "");
+        }
+        catch (Exception ex) { CleanupStatus.Text = ex.Message; }
+        finally { _busy = false; }
+    }
+
+    private async void QueueCleanup_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy || _preview is null) return;
+        var preview = _preview;
+        var selected = Files.SelectedItems.OfType<TempCleanupCandidate>().ToArray();
+        if (selected.Length is < 1 or > 20) { DeferredStatus.Text = "Select 1–20 files from the current preview."; return; }
+        _busy = true;
+        try
+        {
+            if (MessageBox.Show(this, $"Approve permanent deletion of these {selected.Length} exact selected files during a future idle audit within 24 hours?\nNo additional files will be deleted. Enable scheduled audits under Automation. You may cancel before execution. Deletion cannot be undone.",
+                "Confirm one-time deferred cleanup", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+            var result = await Task.Run(() => new DeferredCleanup(_cleaner).Queue(preview, selected, true));
+            _preview = null; Files.ItemsSource = null;
+            DeferredStatus.Text = result.State + ": " + result.Detail;
+        }
+        catch (Exception ex) { DeferredStatus.Text = ex.Message; }
+        finally { _busy = false; }
+    }
+
+    private void DeferredStatus_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy) return;
+        try { var result = new DeferredCleanup().Status(); DeferredStatus.Text = result.State + ": " + result.Detail; }
+        catch (Exception ex) { DeferredStatus.Text = "Status unavailable: " + ex.Message; }
+    }
+
+    private void CancelCleanup_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy) return;
+        try { var result = new DeferredCleanup().Cancel(); DeferredStatus.Text = result.Detail; }
+        catch (Exception ex) { DeferredStatus.Text = "Cancellation not confirmed: " + ex.Message; }
+    }
+
+    private async void Delete_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy || _preview is null) return;
+        var preview = _preview;
+        var selected = Files.SelectedItems.OfType<TempCleanupCandidate>().ToArray();
+        if (selected.Length == 0) { CleanupStatus.Text = "Select files first."; return; }
+        _busy = true;
+        try
+        {
+            if (MessageBox.Show(this, $"Permanently delete {selected.Length} selected temporary files? This cannot be undone.", "Confirm cleanup", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+            var id = Guid.NewGuid().ToString("N");
+            await WriteRecordAsync(id + "-approval.json", new { utc = DateTimeOffset.UtcNow, files = selected.Select(f => new { f.Name, f.SizeBytes, f.LastWriteUtc }) });
+            var result = await Task.Run(() => _cleaner.DeleteSelected(preview, selected, true));
+            _preview = null; Files.ItemsSource = null;
+            CleanupStatus.Text = $"Verified deleted: {result.Deleted}; skipped: {result.Skipped}; unverified: {result.Unverified}. Logical bytes removed: {result.DeletedLogicalBytes:N0}.";
+            try { await WriteRecordAsync(id + "-result.json", result); } catch (Exception ex) { CleanupStatus.Text += " Log failed: " + ex.Message; }
+        }
+        catch (Exception ex) { CleanupStatus.Text = "Cleanup stopped: " + ex.Message; }
+        finally { _busy = false; }
+    }
+
+    private static async Task WriteRecordAsync(string name, object value)
+    {
+        var dir = Path.Combine(DataDir, "cleanup-history"); Directory.CreateDirectory(dir);
+        await using var stream = new FileStream(Path.Combine(dir, name), FileMode.CreateNew, FileAccess.Write, FileShare.None);
+        await JsonSerializer.SerializeAsync(stream, value); await stream.FlushAsync();
+    }
+
+    private async void Audit_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy || sender is not Button { Tag: string command } || command is not ("enable-audit" or "disable-audit" or "audit-status")) return;
+        _busy = true;
+        try
+        {
+            var exe = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "cli", "guardian.exe"));
+            var info = new ProcessStartInfo(exe) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+            info.ArgumentList.Add(command);
+            using var p = Process.Start(info) ?? throw new InvalidOperationException("Could not start audit control.");
+            var output = p.StandardOutput.ReadToEndAsync(); var error = p.StandardError.ReadToEndAsync();
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            await p.WaitForExitAsync(timeout.Token);
+            AuditStatus.Text = p.ExitCode == 0 ? (await output).Trim() : (await error).Trim();
+        }
+        catch (Exception ex) { AuditStatus.Text = "Audit control: " + ex.Message; }
+        finally { _busy = false; }
+    }
+
+    private void PowerStatus_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy) return;
+        try
+        {
+            var s = _power.Status();
+            PowerStatus.Text = $"Active: {s.Name}" + (s.Previous.HasValue ? $" • Saved previous plan: {s.Previous}" : " • No pending change.");
+        }
+        catch (Exception ex) { PowerStatus.Text = ex.Message; }
+    }
+
+    private async void PowerApply_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy || sender is not Button { Tag: string tag }) return;
+        _busy = true;
+        try
+        {
+            if (tag is not ("balanced" or "high")) return;
+            var before = _power.Status();
+            var target = tag == "high" ? PowerPlanManager.HighPerformance : PowerPlanManager.Balanced;
+            if (tag == "high")
+            {
+                var battery = await _platform.CollectBatteryAsync();
+                if (battery.Confidence != MetricConfidence.Measured || battery.OnBattery)
+                    throw new InvalidOperationException("High performance requires verified AC power on this laptop.");
+            }
+            if (MessageBox.Show(this, $"Switch from {before.Name} to {tag}? Windows power behavior will change. Save your work first; do not switch during critical rendering or trading. Previous plan will be retained.", "Confirm power change", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+            if (tag == "high")
+            {
+                var battery = await _platform.CollectBatteryAsync();
+                if (battery.Confidence != MetricConfidence.Measured || battery.OnBattery)
+                    throw new InvalidOperationException("AC power is no longer verified. No change made.");
+            }
+            PowerStatus.Text = _power.Apply(target, before.Active, true);
+        }
+        catch (Exception ex) { PowerStatus.Text = ex.Message; }
+        finally { _busy = false; }
+    }
+
+    private void PowerRestore_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy) return;
+        try
+        {
+            if (MessageBox.Show(this, "Restore the previously saved power plan?", "Confirm restore", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+            PowerStatus.Text = _power.Restore(true);
+        }
+        catch (Exception ex) { PowerStatus.Text = ex.Message; }
+    }
+
+    private void StartupScan_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy) return;
+        try
+        {
+            StartupEntries.ItemsSource = _startup.List();
+            StartupStatus.Text = "Observed current-user Run entries only. No changes made.";
+        }
+        catch (Exception ex) { StartupStatus.Text = ex.Message; }
+    }
+
+    private void StartupDisable_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy || StartupEntries.SelectedItem is not StartupEntry entry) return;
+        if (!entry.Eligible || entry.Saved) { StartupStatus.Text = "This entry is review-only or has a pending recovery record."; return; }
+        _busy = true;
+        try
+        {
+            if (MessageBox.Show(this, $"Remove only this startup registration?\n{entry.Name}\n{entry.Command}\nThe app stays installed. Its original registration will be saved locally.", "Confirm startup change", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+            StartupStatus.Text = _startup.Disable(entry, true);
+            StartupEntries.ItemsSource = _startup.List();
+        }
+        catch (Exception ex) { StartupStatus.Text = ex.Message; }
+        finally { _busy = false; }
+    }
+
+    private void StartupRestore_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy || StartupEntries.SelectedItem is not StartupEntry entry || !entry.Saved) return;
+        _busy = true;
+        try
+        {
+            if (MessageBox.Show(this, $"Restore the saved startup registration for {entry.Name}?", "Confirm restore", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+            StartupStatus.Text = _startup.Restore(entry.Name, true);
+            StartupEntries.ItemsSource = _startup.List();
+        }
+        catch (Exception ex) { StartupStatus.Text = ex.Message; }
+        finally { _busy = false; }
+    }
+
+    private void Settings_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string uri }) return;
+        try { Process.Start(new ProcessStartInfo(uri) { UseShellExecute = true }); }
+        catch (Exception ex) { Status.Text = ex.Message; }
+    }
+
+    private void Reports_Click(object sender, RoutedEventArgs e)
+    {
+        try { Directory.CreateDirectory(DataDir); Process.Start(new ProcessStartInfo(DataDir) { UseShellExecute = true }); }
+        catch (Exception ex) { Status.Text = ex.Message; }
+    }
+}

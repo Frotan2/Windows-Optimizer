@@ -1,0 +1,8 @@
+{
+  "profiles": {
+    "SystemGuardian.App": {
+      "commandName": "Project",
+      "nativeDebugging": false
+    }
+  }
+}

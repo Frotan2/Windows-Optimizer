@@ -1,0 +1,36 @@
+<Page
+    x:Class="SystemGuardian.App.Views.SettingsPage"
+    x:Name="Root"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:Microsoft.UI.Xaml.Controls"
+    xmlns:models="using:SystemGuardian.Core.Models">
+
+    <ScrollViewer>
+        <StackPanel Padding="24" Spacing="14" MaxWidth="720">
+            <TextBlock Text="Settings" Style="{StaticResource TitleTextBlockStyle}" />
+
+            <TextBlock Text="Manage optional scheduled audits from Overview. Cleanup uses a fixed minimum age of 14 days. Profiles are preferences only; no power settings are changed." TextWrapping="Wrap" />
+            <ComboBox Header="Preferred profile (advisory only)" ItemsSource="{x:Bind ViewModel.Profiles}" SelectedItem="{x:Bind ViewModel.ActiveProfile, Mode=TwoWay}" Width="260" />
+
+            <TextBlock Text="Protected applications (recommendation preferences)" Style="{StaticResource SubtitleTextBlockStyle}" />
+            <ListView ItemsSource="{x:Bind ViewModel.ProtectedApps, Mode=OneWay}" MinHeight="80">
+                <ListView.ItemTemplate>
+                    <DataTemplate x:DataType="x:String">
+                        <StackPanel Orientation="Horizontal" Spacing="12">
+                            <TextBlock Text="{x:Bind}" VerticalAlignment="Center" />
+                            <Button Content="Remove" Command="{Binding ElementName=Root, Path=DataContext.RemoveAppCommand}" CommandParameter="{x:Bind}" />
+                        </StackPanel>
+                    </DataTemplate>
+                </ListView.ItemTemplate>
+            </ListView>
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <TextBox Width="260" PlaceholderText="Add app name" Text="{x:Bind ViewModel.NewApp, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                <Button Content="Add" Command="{x:Bind ViewModel.AddAppCommand}" />
+            </StackPanel>
+
+            <InfoBar Title="Status" Message="{x:Bind ViewModel.Status, Mode=OneWay}" IsOpen="True" Severity="Informational" />
+            <Button Content="Save settings" Command="{x:Bind ViewModel.SaveCommand}" HorizontalAlignment="Left" />
+        </StackPanel>
+    </ScrollViewer>
+</Page>

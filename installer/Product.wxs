@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- WiX v3 source for System Guardian. Build: candle.exe Product.wxs && light.exe -ext WixUIExtension Product.wixobj -->
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Product Id="*" Name="System Guardian" Language="1033" Version="1.0.0"
+           Manufacturer="System Guardian contributors" UpgradeCode="B9C0A6E1-2F3A-4B1C-9D4E-7A8B6C5D4E3F">
+    <Package InstallerVersion="500" Compressed="yes" InstallScope="perMachine" />
+
+    <MajorUpgrade DowngradeErrorMessage="A newer version is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <Feature Id="Complete" Title="System Guardian" Level="1">
+      <ComponentGroupRef Id="AppFiles" />
+      <ComponentGroupRef Id="BrokerFiles" />
+      <ComponentGroupRef Id="ServiceFiles" />
+    </Feature>
+
+    <WixVariable Id="WixUILicenseRtf" Value="LICENSE" />
+    <UIRef Id="WixUI_InstallDir" />
+    <Property Id="WIXUI_INSTALLDIR" Value="INSTALLFOLDER" />
+  </Product>
+
+  <Fragment>
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="ProgramFiles64Folder">
+        <Directory Id="INSTALLFOLDER" Name="System Guardian" />
+      </Directory>
+    </Directory>
+  </Fragment>
+
+  <Fragment>
+    <ComponentGroup Id="AppFiles" Directory="INSTALLFOLDER">
+      <Component Id="AppEXE" Guid="*">
+        <File Source="publish\app\SystemGuardian.exe" KeyPath="yes" />
+        <Shortcut Id="DesktopShortcut" Directory="DesktopFolder" Name="System Guardian" Target="[#AppEXE]" WorkingDirectory="INSTALLFOLDER" />
+      </Component>
+    </ComponentGroup>
+
+    <ComponentGroup Id="BrokerFiles" Directory="INSTALLFOLDER">
+      <Component Id="BrokerEXE" Guid="*">
+        <File Source="publish\broker\SystemGuardian.PrivilegeBroker.exe" KeyPath="yes" />
+      </Component>
+    </ComponentGroup>
+
+    <ComponentGroup Id="ServiceFiles" Directory="INSTALLFOLDER">
+      <Component Id="ServiceEXE" Guid="*">
+        <File Source="publish\service\SystemGuardian.Agent.exe" KeyPath="yes" />
+        <ServiceInstall Id="AgentService" Name="SystemGuardianAgent" DisplayName="System Guardian Agent"
+                        Type="ownProcess" Start="auto" ErrorControl="normal" Account="LocalSystem" />
+        <ServiceControl Id="AgentServiceCtrl" Name="SystemGuardianAgent" Start="install" Stop="both" Remove="uninstall" />
+      </Component>
+    </ComponentGroup>
+  </Fragment>
+</Wix>

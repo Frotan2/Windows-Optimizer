@@ -1,0 +1,87 @@
+# Implementation status — System Guardian
+Active PR: #2 (arena/e938817d-windows-optimizer).
+Baseline 0e706d76: Core tests, static analysis, CodeQL and every C# build passed. Pester failed; installer skipped. See CI run 46250309092.
+## Current increment (unverified until fresh CI)
+- Correct invalid PowerShell manifest key; run Pester with explicit configuration, no early process exit, structured XML and fail-closed result.
+- Disable destructive PowerShell cleanup and elevated broker entry point. UI recommendations and recovery are advisory; no false completion.
+- Canonical unsigned audit-only installer, per-user/no elevation, self-contained app and CLI. Mandatory installer existence and disposable-runner install/audit/recommend/uninstall smoke test. No automatic deletion of user data on uninstall.
+- Remove PR-comment write requests; rely on logs/artifacts. No automatic release publication.
+## Remaining release blockers
+- Fresh CI and installation evidence; interactive WinUI test on clean Windows; actual target hardware and resource budgets.
+- Background automation, real emergency stop across processes, authenticated broker, verified inverse operations and rollback, safe cleanup, performance profiles, hardware telemetry, signed update chain.
+- Do not present the preview as a full optimizer or signed stable product. No physical laptop changes authorized by this repository work.
+
+## Runtime usability increment (pending CI)
+- Use actual guardian.exe assembly name; corrected PowerShell environment variable syntax in build script.
+- Initialize SQLite before app/CLI/service operations; keep window reference alive.
+- Safe Windows Settings shortcuts for storage, startup, apps, power, updates and security.
+- Scan on worker thread; live sampling limited to metrics, non-overlapping, every 15 seconds; unavailable readings labeled instead of claiming zero or normal thermals.
+- The preview does not have an emergency-stop button because it does not ship an execution engine.
+
+## Optional scheduled audit (pending CI)
+- Current-user Task Scheduler task, exact executable and principal verification, no replacement of conflicting tasks, limited privilege, no wake or battery work. Hourly idle audit retains only latest CPU/RAM report locally. Dashboard enable/disable/status controls. Uninstall removes the owned task. Disposable-runner smoke checks registration, audit, status, removal and uninstall.
+- Dashboard shows observed startup entries and largest memory working sets without declaring apps unnecessary.
+- Pester 13/13 passed on 515ef67 (run 46252342352); installer there failed due to malformed environment-variable syntax, fixed in acd1eee. All C# builds and Core tests pass on acd1eee (run 46252542040, packaging pending at this writing).
+
+## Confirmed evidence at cce469a
+- CI 46252877418 and CodeQL 46252877426 both passed. 33 Core + 13 Pester tests, all C# builds, actual Setup.exe, installation, CLI audit/recommend, scheduled task creation/ownership, local audit, removal, re-registration and uninstall cleanup verified on hosted Windows. Artifact 15306368626.
+## v0.3 manual cleanup increment (pending fresh CI)
+- Real, individually approved temporary-file cleanup with Windows handle-based identity, final-path and deletion checks, strict fixed NTFS top-level scope, 14-day retention, no hard links or reparse points, no active/locked files, no elevation. Irreversible and never scheduled; approval and result logged locally.
+- Independent Windows integration tests for selection, no consent, changed/locked files, hard links and read-only files, forged/stale previews. No test deletes real user data.
+- One CI gate for manual preview builds; aligned preview version; README distinguishes shipped features from design intent.
+- Full autonomous optimizer, rollback, signed updates, interactive physical hardware and performance validation remain incomplete.
+
+## Runtime and recommendation hardening (pending fresh CI)
+- Smoke test now launches installed WinUI and checks a responsive main window; validates clean exit and preservation of local report on uninstall. Task removal is independent of SQLite and stops only its own registered running task.
+- CPU and RAM advice uses measured evidence, unknown process CPU is null, battery charge/AC status uses GetSystemPowerStatus. Startup inventory without impact is review-only; matching names alone cannot justify uninstallation. Add regression tests for pressure, unmeasured startup and same-size replacement after cleanup preview.
+- Remove misleading recovery/retention controls and duplicate startup navigation. Current preview still requires physical interactive and resource validation; no signing certificate.
+
+## v0.4 desktop recovery (pending CI)
+- 3a33910: installed WinUI crashes with 0xc000027b; do not distribute that build or assume earlier package GUI works. Replaced canonical installer front end with native WPF while preserving old source and CI compilation. WPF integrates existing scan/recommendation/selected cleanup and opt-in scheduled audit. Same application ID and install paths for upgrade. Retain mandatory actual installed-window launch smoke test.
+- Personal unsigned package authorized by owner; no signing gate, no security bypass. No automated third-party disabling, and no performance improvement claim without measurements.
+
+## Low overhead measurements (pending CI)
+- Replace the repeated WMI/performance counter metrics collection with GetSystemTimes + GlobalMemoryStatusEx, 500ms sampling, explicit unknown values. No process enumeration on periodic samples. Add Windows native integration tests and installed CLI benchmark reporting CPU time and working set. Desktop timer stops on close, defers when minimized, no resident service. Hardware/speedup claims require target measurements.
+
+## Reversible power-plan controls (pending CI)
+- Explicit user confirmation for existing Balanced/High Performance plans via supported Windows power APIs. AC status required for High Performance. Durable prior-plan record before mutation, verified readback, no overwrite of an externally changed active plan, no creation or modification of plan internals. Restore is manual and separately confirmed. Restore before uninstall; journal remains local. Tests exercise recovery/conflict/failure using isolated fake backend and native read-only API on CI. No physical power/thermal or speedup claim.
+
+## Hardware and process evidence
+- On-demand per-process CPU delta with process start-time identity, normalized to machine CPU capacity, unknown for unavailable samples. No process throttling or termination.
+- Optional NVIDIA query from known driver paths only, fixed read-only arguments, timeout, no shell/PATH/download/persistent GPU polling. Parser tests do not substitute for RTX hardware validation. CPU temperature and SSD SMART remain unavailable.
+- Confirmed WPF 1c15cbb CI 46257228976 and CodeQL 46257228978 passed, installed main window responsive. Native metrics ddf884c CI 46257323683 passed, 5-sample collector on 4-logical-CPU hosted runner: 2513 ms wall, 15.625 ms process CPU, 0.1554% machine CPU average, 26.64 MiB working set. Not a target laptop benchmark.
+
+## Windowless scheduled advisor (pending CI)
+- New WinExe worker shares task ownership policy. Existing legacy task remains supported; disable and enable once to migrate. New tasks use worker, no console flash; uninstall still verifies exact path/principal before removal.
+- Atomic bounded local report (up to 48 samples over 7 days), CPU/RAM/system-drive free space with advisory recommendations on repeated high samples. No automatic deletion or app changes. Tests check history bounds, unknown readings and actual installed worker path/report.
+- 0dbce52 CI 46257500722 and CodeQL 46257500724 passed including 14 Windows integration tests, 13 Pester, installed UI launch, read-only power status and installer lifecycle. Real machine power changes remain unverified.
+
+## Quality gate coverage
+- cc929ce CI 46257856538 and CodeQL 46257856543 passed: 35 Core, 17 Windows and 13 Pester tests (65 total), installed WPF launch, uninstall and task lifecycle. GPU CSV parsing tested; physical NVIDIA hardware not available on CI.
+- CodeQL previously excluded UI; now explicitly compiles shipped WPF and worker during extraction. Add WPF, worker and Windows test projects to solution. Prevent closing desktop during confirmed operations. New full CI required.
+- Owner permits unsigned personal distribution; checksum verification remains. No automatic third-party app/service changes, no general rollback, no verified target speedup or unattended destructive operations.
+
+## v0.5 startup recovery (pending CI)
+- Verified 0a6b797 CI 46258313952 and expanded CodeQL 46258313878: 35 Core + 19 Windows + 13 Pester, installed UI/worker and uninstall passed. Artifact 15308529004.
+- Current-user Run inventory and individual opt-in removal/restore for exact standard Spotify/Steam REG_SZ commands only; no arbitrary registry paths or services. Durable original value, readback, external conflict checks. No automatic startup mutation. Registry read/check/write is not atomic against external programs; this limitation is documented. Tests use fake backend; installed smoke reads real inventory only. No changes to owner laptop.
+
+## Upgrade validation
+- Added mandatory CI upgrade from source-pinned verified 0.4.2 (not an expiring historical artifact). Install old package, enable its task, produce local report, install new package in same path, check newer file version, unchanged report, owned task path, worker append and clean uninstall. Verify current package SHA-256 before testing. Current CI pending. Installer artifact retention 30 days; no stable release published.
+- Startup allowlist accepts only quoted exact known commands; unknown variants are review-only. No arbitrary registry mutation or shell execution.
+
+## Durable distribution
+- Manual Release preview workflow now requires all CI and upgrade jobs, exact main-commit CodeQL success, exact package checksum, unique non-overwriting prerelease tag; release write permission isolated to manual publish job on main. The owner accepts unsigned builds. No stable release is claimed, no workflow has been dispatched, and main has not been merged in this increment.
+
+## v0.5.1 integrated daily review (pending CI)
+- Verified 980904b CI 46261612771 (including actual 0.4.2 -> 0.5.0 upgrade preserving schedule and prior report), CodeQL 46261612702 succeeded. Artifact 15310238143.
+- Smart review combines measured CPU/RAM, drive space, bounded temp eligibility, supported startup and recovery status without mutation. New desktop history table and searchable observed installed-app inventory; no fabricated usage or removal recommendations. CLI and installer smoke exercise integrated review; regression tests cover unknown measurements, pressure and recovery priority. No auto-deletion or service changes.
+
+## Personal distribution gate
+- New main-only workflow_run publisher accepts CI and CodeQL successful push runs from this repository and exact current main SHA. It downloads only the matching CI artifact; validates the SHA-256; publishes one immutable prerelease with EXE, checksum, and evidence links. It does not execute artifacts or check out code in the write-enabled job. No publication from PRs; no signed or stable claim. A successful CI run is not proof of no CodeQL findings or physical compatibility.
+- Publication requires merge after exact head checks, plus successful main CI and CodeQL. No direct GitHub release creation/dispatch connector is available in the current session.
+
+## v0.5.2 individually approved deferred maintenance (pending CI)
+- Explicit opt-in, one-time approval of at most 20 exact Temp candidates, 24h expiry, verified fresh preview/root/identity, low measured CPU/RAM, AC and at least 10 minutes input idle, known critical-workload guard, rechecked before each deletion. No wildcard or generalized background deletion. Durable consume before any operation; no retry after interruption; local receipt. Worker BelowNormal priority. Disable/uninstall cancels pending approval before task removal. Tests cover restart, guard/cancel, changed files, one-shot and unknown resources. Physical idle/AC and workload detection remain unverified; guard is conservative heuristic, not proof of all workloads. Same-user local file records are not an isolation boundary. No automatic service or application changes.
+
+## Deferred safety closure
+- Guard now refreshes actual CPU/RAM, AC/idle and owned-task status immediately before the operation and before each file; guard failure stops all remaining files in the batch. Disable removes the owned task before cancelling approval; no unowned task is modified. Receipt includes unmatched approved entries. Added expiry and interrupted-claim regression tests. Final head still requires exact CI and CodeQL; no production hardware validation or broad autonomous optimization claim.

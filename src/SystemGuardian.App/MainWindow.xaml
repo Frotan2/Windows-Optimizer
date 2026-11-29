@@ -1,0 +1,37 @@
+<Window
+    x:Class="SystemGuardian.App.MainWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:Microsoft.UI.Xaml.Controls"
+    xmlns:local="using:SystemGuardian.App"
+    Title="System Guardian">
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <controls:NavigationView x:Name="Nav"
+                                 Grid.Row="1"
+                                 PaneDisplayMode="Left"
+                                 IsSettingsVisible="False"
+                                 SelectionChanged="Nav_SelectionChanged"
+                                 Header="System Guardian">
+            <controls:NavigationView.MenuItems>
+                <controls:NavigationViewItem Content="Overview"       Tag="Dashboard"      Icon="Home" />
+                <controls:NavigationViewItem Content="Live Monitor"   Tag="LiveMonitor"    Icon="AlignCenter" />
+                <controls:NavigationViewItem Content="Recommendations" Tag="Recommendations" Icon="Bullets" />
+                <controls:NavigationViewItem Content="Recovery Center" Tag="Recovery"       Icon="Refresh" />
+                <controls:NavigationViewItem Content="Settings"        Tag="Settings"       Icon="Setting" />
+            </controls:NavigationView.MenuItems>
+            <Frame x:Name="ContentFrame" />
+        </controls:NavigationView>
+
+        <StackPanel Grid.Row="0" Orientation="Horizontal" HorizontalAlignment="Right" Margin="8">
+            <Button x:Name="ThemeButton" Content="&#xE793;" FontFamily="Segoe MDL2 Assets"
+                    Click="ThemeButton_Click" ToolTipService.ToolTip="Toggle light/dark" />
+            <Button x:Name="EmergencyStop" Content="Unsigned maintenance preview" IsEnabled="False" Margin="8,0,0,0" />
+        </StackPanel>
+    </Grid>
+</Window>

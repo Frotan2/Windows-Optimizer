@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+    <OutputType>WinExe</OutputType>
+    <AssemblyName>guardian-worker</AssemblyName>
+    <RootNamespace>SystemGuardian.Worker</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\SystemGuardian.Platform.Windows\SystemGuardian.Platform.Windows.csproj" />
+    <Compile Include="..\SystemGuardian.Cli\ScheduledAudit.cs" Link="ScheduledAudit.cs" />
+  </ItemGroup>
+</Project>

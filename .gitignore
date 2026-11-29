@@ -1,0 +1,41 @@
+# Build output
+bin/
+obj/
+artifacts/
+*.user
+*.suo
+.vs/
+
+# Test results
+TestResults/
+*.trx
+coverage.*
+*.coverage
+
+# Logs / local data produced when the app runs
+SystemGuardian/
+# The PowerShell module source lives under modules/SystemGuardian and must ship.
+!modules/SystemGuardian/
+AppData/
+*.log
+history.jsonl
+
+# PowerShell module build artifacts
+modules/*/en-US/
+modules/*.psm1.bak
+
+# Node / JS (used only for local doc tooling, not shipped)
+node_modules/
+
+# Installer intermediate
+installer/obj/
+installer/bin/
+*.msi
+*.exe
+*.msix
+*.appx
+AppPackages/
+
+# OS / editor
+.DS_Store
+Thumbs.db

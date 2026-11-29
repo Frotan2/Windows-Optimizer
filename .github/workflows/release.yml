@@ -1,0 +1,53 @@
+name: Release preview
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: 'Publish an unsigned personal-use pre-release (main only)'
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  verified-preview:
+    uses: ./.github/workflows/ci.yml
+  publish-preview:
+    if: ${{ inputs.publish && github.ref == 'refs/heads/main' }}
+    needs: verified-preview
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: system-guardian-unsigned-preview-x64
+          path: package
+      - name: Require successful CodeQL for this exact main commit
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/workflows/codeql.yml/runs?head_sha=$GITHUB_SHA&status=completed&per_page=100" \
+            --jq '.workflow_runs[] | select(.head_branch=="main" and .conclusion=="success") | .head_sha' \
+            | grep -Fx "$GITHUB_SHA"
+      - name: Verify and publish tested installer
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd package
+          test -s SystemGuardian-Setup-x64.exe
+          expected="$(awk 'NF == 2 && $2 == "SystemGuardian-Setup-x64.exe" {print $1}' <(tr -d '\r' < SHA256SUMS.txt))"
+          [[ "$expected" =~ ^[a-f0-9]{64}$ ]]
+          printf '%s  SystemGuardian-Setup-x64.exe\n' "$expected" | sha256sum --check
+          tag="personal-preview-$GITHUB_SHA"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release already exists; assets will not be replaced." >&2
+            exit 1
+          fi
+          printf '# System Guardian personal preview\n\nCommit: %s\n\nCI and upgrade evidence: %s/%s/actions/runs/%s\n\nUnsigned Windows x64 package; do not bypass Windows protections. Physical hardware validation is outstanding. Manual startup changes and cleanup require explicit consent. No automatic app/service disabling.\n' \
+            "$GITHUB_SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" > TEST-REPORT.md
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+            --title "System Guardian personal preview (${GITHUB_SHA:0:7})" \
+            --notes-file TEST-REPORT.md SystemGuardian-Setup-x64.exe SHA256SUMS.txt TEST-REPORT.md

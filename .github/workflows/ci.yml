@@ -1,0 +1,227 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  core-tests:
+    name: Core unit tests (cross-platform)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Restore & test core
+        shell: pwsh
+        run: |
+          # Full compiler + test output streamed to the Actions log and captured to test.log.
+          # TRX is generated so results are machine-readable; the original exit code is preserved.
+          dotnet test tests/SystemGuardian.Core.Tests -c Release `
+            --logger "trx;LogFileName=core-tests.trx" `
+            --logger "console;verbosity=detailed" `
+            2>&1 | Tee-Object -FilePath test.log
+          $code = $LASTEXITCODE
+          Write-Output "dotnet test exit code: $code"
+          Get-Content test.log -ErrorAction SilentlyContinue |
+            Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY
+          exit $code
+      - name: Expose failed test names and assertion messages
+        shell: pwsh
+        if: always()
+        run: |
+          # Never let failing tests pass unseen: emit every failed test + assertion
+          # message as a workflow-command annotation (visible in the job page) and
+          # append them to the step summary.
+          $failed = Select-String -Path test.log -Pattern '^\s+(Failed|✘)\s' -ErrorAction SilentlyContinue
+          $emitted = 0
+          if ($failed) {
+            foreach ($line in $failed) {
+              if ($emitted -ge 25) { break }
+              Write-Output "::error::Failed test: $($line.Line.Trim())"
+              $emitted++
+            }
+            $msgs = Select-String -Path test.log -Pattern '^\s+Error Message:' -Context 0,8 -ErrorAction SilentlyContinue
+            foreach ($m in $msgs) {
+              if ($emitted -ge 40) { break }
+              $body = ($m.Context.PostContext | ForEach-Object { $_.Trim() }) -join ' | '
+              Write-Output "::error::Assertion: $body"
+              $emitted++
+            }
+          } else {
+            Write-Output "::notice::No failed-test markers found in test.log."
+          }
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: core-test-results
+          path: |
+            test.log
+            tests/**/*.trx
+          if-no-files-found: ignore
+          retention-days: 7
+
+  windows-build:
+    name: Windows build + Pester
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Build platform-independent core
+        shell: pwsh
+        run: |
+          dotnet build src/SystemGuardian.Core -c Release --nologo 2>&1 | Tee-Object -FilePath build-core.log
+          $code = $LASTEXITCODE
+          if ($code -ne 0) { & .github/scripts/Emit-BuildErrors.ps1 build-core.log }
+          exit $code
+      - name: Build Windows platform layer
+        shell: pwsh
+        run: |
+          dotnet build src/SystemGuardian.Platform.Windows -c Release --nologo 2>&1 | Tee-Object -FilePath build-platform.log
+          $code = $LASTEXITCODE
+          if ($code -ne 0) { & .github/scripts/Emit-BuildErrors.ps1 build-platform.log }
+          exit $code
+      - name: Windows cleanup safety integration tests
+        shell: pwsh
+        run: |
+          dotnet test tests/SystemGuardian.Windows.Tests -c Release --logger "trx;LogFileName=windows-safety.trx" --logger "console;verbosity=detailed"
+      - name: Build privilege broker
+        shell: pwsh
+        run: |
+          dotnet build src/SystemGuardian.PrivilegeBroker -c Release --nologo 2>&1 | Tee-Object -FilePath build-broker.log
+          $code = $LASTEXITCODE
+          if ($code -ne 0) { & .github/scripts/Emit-BuildErrors.ps1 build-broker.log }
+          exit $code
+      - name: Build background agent
+        shell: pwsh
+        run: |
+          dotnet build src/SystemGuardian.Service -c Release --nologo 2>&1 | Tee-Object -FilePath build-service.log
+          $code = $LASTEXITCODE
+          if ($code -ne 0) { & .github/scripts/Emit-BuildErrors.ps1 build-service.log }
+          exit $code
+      - name: Build CLI
+        shell: pwsh
+        run: |
+          dotnet build src/SystemGuardian.Cli -c Release --nologo 2>&1 | Tee-Object -FilePath build-cli.log
+          $code = $LASTEXITCODE
+          if ($code -ne 0) { & .github/scripts/Emit-BuildErrors.ps1 build-cli.log }
+          exit $code
+      - name: Build WinUI app (warnings as errors)
+        shell: pwsh
+        run: |
+          dotnet build src/SystemGuardian.App -c Release --nologo /p:TreatWarningsAsErrors=true 2>&1 | Tee-Object -FilePath build-app.log
+          $code = $LASTEXITCODE
+          if ($code -ne 0) { & .github/scripts/Emit-BuildErrors.ps1 build-app.log }
+          exit $code
+      - name: Build canonical WPF desktop (warnings as errors)
+        shell: pwsh
+        run: dotnet build src/SystemGuardian.Desktop -c Release --nologo /p:TreatWarningsAsErrors=true
+      - name: Build windowless audit worker
+        shell: pwsh
+        run: dotnet build src/SystemGuardian.Worker -c Release --nologo /p:TreatWarningsAsErrors=true
+      - name: Run Pester (PowerShell module)
+        shell: pwsh
+        run: |
+          Install-Module Pester -RequiredVersion 5.7.1 -Force -Scope CurrentUser
+          Import-Module Pester -RequiredVersion 5.7.1 -Force
+          Test-ModuleManifest modules/SystemGuardian/SystemGuardian.psd1 -ErrorAction Stop
+          $config = New-PesterConfiguration
+          $config.Run.Path = 'tests/SystemGuardian.Tests'
+          $config.Run.PassThru = $true
+          $config.Run.Exit = $false
+          $config.Output.Verbosity = 'Detailed'
+          $config.TestResult.Enabled = $true
+          $config.TestResult.OutputPath = Join-Path $PWD 'pester-results.xml'
+          $result = Invoke-Pester -Configuration $config
+          $result | Select-Object TotalCount,PassedCount,FailedCount,FailedBlocksCount,FailedContainersCount,Result | Format-List | Out-String | Tee-Object -FilePath pester.log
+          if ($null -eq $result -or $result.TotalCount -lt 1 -or $result.Result -ne 'Passed' -or $result.FailedCount -ne 0) {
+            foreach ($failure in @($result.Failed) + @($result.FailedBlocks) + @($result.FailedContainers)) {
+              if ($null -ne $failure) { Write-Output "::error::Pester: $($failure.Name): $($failure.ErrorRecord)" }
+            }
+            throw 'Pester did not pass.'
+          }
+      - name: Build self-contained Setup.exe (Inno Setup)
+        shell: pwsh
+        run: |
+          & installer/build.ps1
+      - name: Test installation and CLI audit on disposable runner
+        shell: pwsh
+        run: |
+          & installer/smoke-test.ps1
+      - name: Upload build & Pester logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-build-logs
+          path: |
+            build-*.log
+            pester.log
+            pester-results.xml
+            tests/SystemGuardian.Windows.Tests/**/*.trx
+            publish-*.log
+            installer-dist.log
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Upload verified-build preview package
+        uses: actions/upload-artifact@v4
+        with:
+          name: system-guardian-unsigned-preview-x64
+          path: |
+            installer/dist/SystemGuardian-Setup-x64.exe
+            installer/dist/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 30
+
+  analyze:
+    name: Static analysis
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Verify formatting
+        run: dotnet format --verify-no-changes --verbosity diagnostic || echo "::warning::Formatting deviations detected."
+      - name: Build core with warnings-as-errors
+        run: dotnet build src/SystemGuardian.Core -c Release /p:TreatWarningsAsErrors=true --nologo
+
+
+  upgrade-test:
+    name: Upgrade from verified 0.4.2
+    needs: windows-build
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: 0a6b7978f0a79120b3ddd01fcb908dbf1a1bb84e
+          path: upgrade-baseline
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - uses: actions/download-artifact@v4
+        with:
+          name: system-guardian-unsigned-preview-x64
+          path: current-package
+      - name: Build pinned previous release
+        shell: pwsh
+        run: |
+          & upgrade-baseline/installer/build.ps1
+      - name: Verify package integrity and actual in-place upgrade
+        shell: pwsh
+        run: |
+          $expected = ((Get-Content current-package/SHA256SUMS.txt -Raw).Trim() -split '\s+')[0]
+          $actual = (Get-FileHash current-package/SystemGuardian-Setup-x64.exe -Algorithm SHA256).Hash
+          if ($expected -ne $actual) { throw 'Installer checksum mismatch.' }
+          & installer/upgrade-test.ps1 -PreviousSetup upgrade-baseline/installer/dist/SystemGuardian-Setup-x64.exe -CurrentSetup current-package/SystemGuardian-Setup-x64.exe
