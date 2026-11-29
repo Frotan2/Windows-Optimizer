@@ -66,10 +66,31 @@
       annotations on failure; failed test names + assertion messages are emitted
       as annotations and posted to the PR as a comment digest. (Root cause of the
       core-test failures was invisible until this landed.)
+- [x] **PrivilegeBroker CS0104** — `Task` ambiguous between
+      `Microsoft.Win32.TaskScheduler.Task` and `System.Threading.Tasks.Task`.
+      Fixed: `using Task = System.Threading.Tasks.Task;` alias + the four
+      await-less async methods converted to sync `Task.FromResult` (CS1998 gone).
+- [x] **Service CS0117/CS0246** — `Agent.cs` missing
+      `using Microsoft.Extensions.DependencyInjection;` and
+      `using SystemGuardian.Core.Auditing;`; `Program.cs` (top-level statements,
+      global namespace) missing `using SystemGuardian.Service;` for `Agent`.
+      Fixed.
+- [x] **WinUI App XamlCompiler failure (MSB3073)** — x:Bind type mismatches:
+      `TextBlock.Text` (string) bound to enums/bool
+      (`Category`, `Risk`, `SystemRestorePointCreated`) and `NumberBox.Value`
+      (double) bound to `int` TempRetentionDays. Fixed: `ToString()` in the
+      x:Bind paths; VM `TempRetentionDays` is now `double` (cast to int on save).
 - [ ] Re-run CI; confirm Windows build, broker, service, CLI, App compile;
       Pester green; CodeQL green; Setup.exe builds.
 - [ ] `release.yml` references `installer/SystemGuardian.iss` — now created;
       Setup.exe build added to the windows-build job (choco innosetup).
+
+## Phase 1 gates — current status (run at f2678a4)
+- Static analysis: PASS
+- Core unit tests: PASS
+- CodeQL (C#): PASS
+- Windows build + Pester: IN PROGRESS (App XAML fixed; awaiting confirmation)
+- Setup.exe (Inno Setup) build: part of the windows-build job
 
 ## Verified evidence
 - Core compilation + static analysis: PASS (CI `analyze` job, run #6).
