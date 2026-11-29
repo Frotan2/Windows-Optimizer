@@ -157,6 +157,39 @@ jobs:
           $code = $LASTEXITCODE
           if ($code -ne 0) { Emit-BuildErrors pester.log }
           exit $code
+      - name: Build self-contained Setup.exe (Inno Setup)
+        shell: pwsh
+        run: |
+          . .github/scripts/Emit-BuildErrors.ps1
+          choco install innosetup -y --no-progress --accept-license | Out-Null
+          if ($LASTEXITCODE -ne 0) {
+            Write-Output "::warning::Inno Setup unavailable via choco; skipping Setup.exe build."
+            exit 0
+          }
+          $iscc = Get-Command iscc -ErrorAction SilentlyContinue
+          if (-not $iscc) {
+            $p = Join-Path $env:ProgramFiles(x86) 'Inno Setup 6\ISCC.exe'
+            if (Test-Path $p) { $iscc = $p } else {
+              Write-Output "::warning::ISCC.exe not found; skipping Setup.exe build."
+              exit 0
+            }
+          }
+          dotnet publish src/SystemGuardian.App -c Release -r win-x64 --self-contained false -o installer/publish/app 2>&1 | Tee-Object -FilePath publish-app.log
+          if ($LASTEXITCODE -ne 0) { Emit-BuildErrors publish-app.log; exit $LASTEXITCODE }
+          dotnet publish src/SystemGuardian.PrivilegeBroker -c Release -r win-x64 --self-contained false -o installer/publish/broker 2>&1 | Tee-Object -FilePath publish-broker.log
+          if ($LASTEXITCODE -ne 0) { Emit-BuildErrors publish-broker.log; exit $LASTEXITCODE }
+          dotnet publish src/SystemGuardian.Service -c Release -r win-x64 --self-contained false -o installer/publish/service 2>&1 | Tee-Object -FilePath publish-service.log
+          if ($LASTEXITCODE -ne 0) { Emit-BuildErrors publish-service.log; exit $LASTEXITCODE }
+          & $iscc installer/SystemGuardian.iss 2>&1 | Tee-Object -FilePath installer-dist.log
+          $code = $LASTEXITCODE
+          if ($code -ne 0) { Emit-BuildErrors installer-dist.log; exit $code }
+          $setup = Get-ChildItem installer/dist/*.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+          if ($setup) {
+            Write-Output "::notice::Setup.exe built: $($setup.Name) ($([math]::Round($setup.Length / 1MB, 1)) MB)"
+          } else {
+            Write-Output "::error::Setup.exe was not produced by Inno Setup."
+            exit 1
+          }
       - name: Post build/Pester failure digest to PR
         shell: pwsh
         if: failure()
@@ -187,6 +220,16 @@ jobs:
           path: |
             build-*.log
             pester.log
+            publish-*.log
+            installer-dist.log
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Upload Setup.exe
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: system-guardian-setup
+          path: installer/dist/*.exe
           if-no-files-found: ignore
           retention-days: 7
 
