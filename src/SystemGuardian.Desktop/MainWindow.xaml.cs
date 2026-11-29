@@ -85,7 +85,7 @@ public partial class MainWindow : Window
     {
         if (_busy || string.IsNullOrWhiteSpace(root)) return;
         _busy = true; DiskRoot.Text = root; DiskSummary.Text = "Scanning metadata (40-second / 200,000-entry budget)...";
-        FolderGrid.ItemsSource = LargeGrid.ItemsSource = ProjectGrid.ItemsSource = null;
+        FolderGrid.ItemsSource = LargeGrid.ItemsSource = ProjectGrid.ItemsSource = CacheGrid.ItemsSource = null;
         using var ct = new CancellationTokenSource(); _diskScan = ct;
         try
         {
@@ -93,7 +93,7 @@ public partial class MainWindow : Window
             string G(long b) => $"{b / 1073741824.0:N2} GiB";
             DiskSummary.Text = $"Drive free: {G(r.DriveAvailableBytes)} / {G(r.DriveTotalBytes)} | Observed logical size: {G(r.ObservedLogicalBytes)}\n{r.EntriesVisited:N0} entries visited; {r.SkippedEntries:N0} skipped. " +
                 (r.Complete ? "Observed traversal complete." : "Partial scan: scan individual folders for detail.");
-            FolderGrid.ItemsSource = r.Folders; LargeGrid.ItemsSource = r.LargeFiles; ProjectGrid.ItemsSource = r.Projects;
+            FolderGrid.ItemsSource = r.Folders; LargeGrid.ItemsSource = r.LargeFiles; ProjectGrid.ItemsSource = r.Projects; CacheGrid.ItemsSource = r.ReviewCandidates;
         }
         catch (OperationCanceledException) { DiskSummary.Text = "Scan cancelled. No changes made."; }
         catch (Exception ex) { DiskSummary.Text = "Scan unavailable: " + ex.Message; }

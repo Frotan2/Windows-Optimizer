@@ -43,6 +43,18 @@ public sealed class IntelligenceTests : IDisposable
         Assert.Equal(130L, r.ObservedLogicalBytes); Assert.True(File.Exists(data));
     }
     [Fact]
+    public void Cache_like_names_are_only_review_candidates()
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(_root, "node_modules"));
+        var file = Path.Combine(folder.FullName, "keep.txt");
+        File.WriteAllText(file, "user content");
+        var report = DiskIntelligence.Scan(_root);
+        var candidate = Assert.Single(report.ReviewCandidates);
+        Assert.Contains("verify before removal", candidate.Kind);
+        Assert.True(File.Exists(file));
+    }
+
+    [Fact]
     public void Bounded_scan_does_not_claim_complete()
     {
         File.WriteAllText(Path.Combine(_root, "a.txt"), "a"); File.WriteAllText(Path.Combine(_root, "b.txt"), "b");

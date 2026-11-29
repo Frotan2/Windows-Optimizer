@@ -10,12 +10,14 @@ public sealed record DiskItem(string Path, long LogicalBytes, long FileCount, Da
 }
 public sealed record DiskReport(string Root, long DriveTotalBytes, long DriveAvailableBytes,
     long ObservedLogicalBytes, long EntriesVisited, long SkippedEntries, bool Complete,
-    IReadOnlyList<DiskItem> Folders, IReadOnlyList<DiskItem> LargeFiles, IReadOnlyList<DiskItem> Projects);
+    IReadOnlyList<DiskItem> Folders, IReadOnlyList<DiskItem> LargeFiles, IReadOnlyList<DiskItem> Projects, IReadOnlyList<DiskItem> ReviewCandidates);
 
 public static class DiskIntelligence
 {
     private static readonly HashSet<string> Markers = new(StringComparer.OrdinalIgnoreCase)
         { ".git", "package.json", "pyproject.toml", "Cargo.toml", "composer.json", "pom.xml", "go.mod", "requirements.txt" };
+    private static readonly HashSet<string> GeneratedNames = new(StringComparer.OrdinalIgnoreCase)
+        { "node_modules", ".venv", "venv", "__pycache__", ".pytest_cache", ".mypy_cache", ".next", ".nuget", ".gradle", ".npm", "obj", "Cache", "Code Cache", "GPUCache", "RenderCache", "Media Cache", "Media Cache Files" };
     private static bool Skip(FileAttributes attrs) => (attrs & (FileAttributes.ReparsePoint | FileAttributes.Offline)) != 0;
     private sealed class Total
     {
@@ -42,6 +44,7 @@ public static class DiskIntelligence
         var folders = new PriorityQueue<DiskItem, long>();
         var largest = new PriorityQueue<DiskItem, long>();
         var projects = new PriorityQueue<DiskItem, long>();
+        var candidates = new PriorityQueue<DiskItem, long>();
         bool Limit() { ct.ThrowIfCancellationRequested(); return visited >= maxEntries || watch.Elapsed >= budget; }
         static void Keep(PriorityQueue<DiskItem, long> q, DiskItem item)
         { q.Enqueue(item, item.LogicalBytes); if (q.Count > 100) q.Dequeue(); }
@@ -70,6 +73,8 @@ public static class DiskIntelligence
                             var childDeadline = depth == 0 ? TimeSpan.FromTicks(Math.Min(deadline.Ticks, (watch.Elapsed + TimeSpan.FromSeconds(6)).Ticks)) : deadline;
                             var child = Visit(new DirectoryInfo(entry.FullName), depth + 1, childDeadline);
                             result.Add(child.Bytes, child.Files, child.Latest); result.Complete &= child.Complete;
+                            if (GeneratedNames.Contains(entry.Name) && child.Bytes > 0)
+                                Keep(candidates, new(entry.FullName, child.Bytes, child.Files, child.Latest, child.Complete, "Cache/build-like name; verify before removal"));
                             if (depth <= 1) Keep(folders, new(entry.FullName, child.Bytes, child.Files, child.Latest, child.Complete, "Folder"));
                         }
                         else if (entry is FileInfo file)
@@ -93,6 +98,6 @@ public static class DiskIntelligence
         }
         static DiskItem[] Ranked(PriorityQueue<DiskItem,long> q) => q.UnorderedItems.Select(x => x.Element).OrderByDescending(x => x.LogicalBytes).ToArray();
         var all = Visit(new DirectoryInfo(root), 0, budget);
-        return new(root, drive.TotalSize, drive.AvailableFreeSpace, all.Bytes, visited, skipped, all.Complete, Ranked(folders), Ranked(largest), Ranked(projects));
+        return new(root, drive.TotalSize, drive.AvailableFreeSpace, all.Bytes, visited, skipped, all.Complete, Ranked(folders), Ranked(largest), Ranked(projects), Ranked(candidates));
     }
 }

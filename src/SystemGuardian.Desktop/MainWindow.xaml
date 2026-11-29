@@ -70,6 +70,11 @@
           <DataGrid x:Name="LargeGrid" IsReadOnly="True" CanUserAddRows="False" AutoGenerateColumns="False" Height="220" MouseDoubleClick="OpenDiskItem">
             <DataGrid.Columns><DataGridTextColumn Header="File" Binding="{Binding Path}" Width="3*"/><DataGridTextColumn Header="Logical size" Binding="{Binding Size}" Width="*"/><DataGridTextColumn Header="Modified" Binding="{Binding LastWrite}" Width="*"/></DataGrid.Columns>
           </DataGrid>
+          <TextBlock Text="Possible cache / generated build folders" Style="{StaticResource Section}"/>
+          <TextBlock Text="Folder names are hints only. Check project dependencies and backups; these candidates are not certified disposable. Nested sizes can overlap." Margin="0,0,0,8"/>
+          <DataGrid x:Name="CacheGrid" IsReadOnly="True" CanUserAddRows="False" AutoGenerateColumns="False" Height="220" MouseDoubleClick="OpenDiskItem">
+            <DataGrid.Columns><DataGridTextColumn Header="Candidate" Binding="{Binding Path}" Width="3*"/><DataGridTextColumn Header="Observed size" Binding="{Binding Size}" Width="*"/><DataGridTextColumn Header="Coverage" Binding="{Binding Coverage}" Width="2*"/></DataGrid.Columns>
+          </DataGrid>
           <TextBlock Text="Detected project folders" Style="{StaticResource Section}"/>
           <TextBlock Text="Project markers and last-write dates are clues, not proof of inactivity. Double-click a row to review its folder in Explorer." Margin="0,0,0,8"/>
           <DataGrid x:Name="ProjectGrid" IsReadOnly="True" CanUserAddRows="False" AutoGenerateColumns="False" Height="240" MouseDoubleClick="OpenDiskItem">
