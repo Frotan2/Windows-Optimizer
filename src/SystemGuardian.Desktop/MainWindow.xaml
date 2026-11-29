@@ -2,7 +2,7 @@
   <DockPanel Margin="22">
     <Border DockPanel.Dock="Top" Background="#162D40" CornerRadius="12" Padding="20" Margin="0,0,0,14">
       <Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-        <StackPanel><TextBlock Text="SYSTEM GUARDIAN" Foreground="White" FontSize="25" FontWeight="Bold"/><TextBlock Text="Local maintenance • Personal edition • 0.6.1 preview" Foreground="#C1D9DD" Margin="0,5,0,0"/></StackPanel>
+        <StackPanel><TextBlock Text="SYSTEM GUARDIAN" Foreground="White" FontSize="25" FontWeight="Bold"/><TextBlock Text="Local maintenance • Personal edition • 0.6.2 preview" Foreground="#C1D9DD" Margin="0,5,0,0"/></StackPanel>
         <Button Grid.Column="1" Content="Refresh" Click="Refresh_Click" VerticalAlignment="Center"/>
       </Grid>
     </Border>
@@ -131,7 +131,13 @@
       <TabItem Header="Automation">
         <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="10">
           <TextBlock Text="Local scheduled maintenance" Style="{StaticResource Section}"/>
-          <Border Style="{StaticResource Card}"><StackPanel><TextBlock Text="Optional automatic audit" FontSize="18" FontWeight="SemiBold"/><TextBlock Text="Choose idle audit or active monitoring approximately every 15 minutes while signed in and plugged in. High RAM samples retain the latest local memory diagnosis. No resident optimizer process. A separate exact-file approval can run once when conditions permit; no automatic changes to apps. Windowless worker; local CPU, RAM and disk history (up to 48 samples) with advisory recommendations." Margin="0,8,0,12"/><WrapPanel><Button Content="Enable idle audit" Tag="enable-audit" Click="Audit_Click"/><Button Content="Enable active monitoring" Tag="enable-active-monitor" Click="Audit_Click"/><Button Content="Disable" Tag="disable-audit" Click="Audit_Click"/><Button Content="Check status" Tag="audit-status" Click="Audit_Click"/></WrapPanel><TextBlock x:Name="AuditStatus" Text="Select Check status."/></StackPanel></Border>
+          <Border Style="{StaticResource Card}"><StackPanel><TextBlock Text="Optional automatic audit" FontSize="18" FontWeight="SemiBold"/><TextBlock Text="Choose idle audit or active monitoring approximately every 15 minutes while signed in and plugged in. High RAM samples retain the latest local memory diagnosis. No resident optimizer process. A separate exact-file approval or explicitly authorized temporary-file policy can run when conditions permit; no automatic changes to apps. Windowless worker; local CPU, RAM and disk history (up to 48 samples) with advisory recommendations." Margin="0,8,0,12"/><WrapPanel><Button Content="Enable idle audit" Tag="enable-audit" Click="Audit_Click"/><Button Content="Enable active monitoring" Tag="enable-active-monitor" Click="Audit_Click"/><Button Content="Disable" Tag="disable-audit" Click="Audit_Click"/><Button Content="Check status" Tag="audit-status" Click="Audit_Click"/></WrapPanel><TextBlock x:Name="AuditStatus" Text="Select Check status."/></StackPanel></Border>
+          <Border Style="{StaticResource Card}"><StackPanel>
+            <TextBlock Text="Optional low-space Temp maintenance" FontSize="18" FontWeight="SemiBold"/>
+            <TextBlock Text="Off by default. If you explicitly authorize the policy, the scheduled worker may permanently remove up to ten eligible top-level .tmp/.temp files (128 MiB logical total) per 24 hours, created and last written over 60 days ago. Only when the system drive and Temp share a low-space local NTFS volume, on AC, idle and with workload guards. Old age is not proof that a file is disposable. Authorization expires in 14 days. No projects, Downloads, personal folders, applications or services are targeted. Disable to revoke; a running batch must finish or be stopped via the audit control." Margin="0,8,0,10"/>
+            <WrapPanel><Button Content="Authorize limited cleanup..." Click="AutoTempEnable_Click"/><Button Content="Disable policy" Click="AutoTempDisable_Click"/><Button Content="Policy status" Click="AutoTempStatus_Click"/></WrapPanel>
+            <TextBlock x:Name="AutoTempStatus" Text="Not checked. No authorization on a fresh installation."/>
+          </StackPanel></Border>
           <TextBlock Text="Performance and battery" Style="{StaticResource Section}"/>
           <TextBlock Text="Use Windows power settings for supported, reversible controls. Guardian does not alter GPU drivers, services or active applications." Margin="0,0,0,12"/>
           <Border Style="{StaticResource Card}"><StackPanel>

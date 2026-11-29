@@ -7,7 +7,7 @@ using SystemGuardian.Core.Platform.Windows;
 
 namespace SystemGuardian.Cli;
 
-// A user-owned, least-privilege, opt-in scheduled audit. Only a separate, individually approved one-shot cleanup can mutate files.
+// A user-owned, least-privilege audit. Separate one-shot or time-limited Temp policy consent is required for cleanup.
 // The task is identified by SID and exact executable, argument and principal. A conflicting
 // task is never replaced or deleted. It runs only in the signed-in user's session.
 internal static class ScheduledAudit
@@ -120,7 +120,7 @@ internal static class ScheduledAudit
         Console.WriteLine(check.Definition.Settings.RunOnlyIfIdle
             ? "Scheduled audit enabled: idle and AC power."
             : "Active monitoring enabled: approximately every 15 minutes while signed in and plugged in. No continuous resident process.");
-        Console.WriteLine("File cleanup still requires exact approval and separate idle/workload checks.");
+        Console.WriteLine("Cleanup requires separate one-shot or limited recurring policy consent and idle/workload checks.");
     }
 
     internal static void Disable()
@@ -128,14 +128,15 @@ internal static class ScheduledAudit
         // First disable the owned task, then cancel pending work. Never modify a conflicting task.
         using var ts = new TaskService();
         var task = ts.GetTask(Name);
-        if (task is null) { _ = new DeferredCleanup().Cancel(); Console.WriteLine("Scheduled audit is off."); return; }
+        if (task is null) { _ = new DeferredCleanup().Cancel(); _ = new AutomaticTempPolicy().Disable(); Console.WriteLine("Scheduled audit is off."); return; }
         if (!IsOwned(task)) throw new InvalidOperationException("A conflicting task exists. It was not modified.");
         task.Enabled = false;
         if (task.State == TaskState.Running) task.Stop();
         ts.RootFolder.DeleteTask(Name);
         if (ts.GetTask(Name) is not null) throw new InvalidOperationException("Scheduled audit removal could not be verified.");
         _ = new DeferredCleanup().Cancel();
-        Console.WriteLine("Scheduled audit disabled and removed; pending cleanup cancelled. Previous local report retained.");
+        _ = new AutomaticTempPolicy().Disable();
+        Console.WriteLine("Scheduled audit disabled and removed; cleanup authorizations cancelled. Previous local report retained.");
     }
 
     internal static void Status()
@@ -218,7 +219,10 @@ internal static class ScheduledAudit
             finally { if (File.Exists(pressureTemp)) File.Delete(pressureTemp); }
         }
         var deferred = new DeferredCleanup();
-        if (deferred.Status().State == "Pending")
+        var deferredState = deferred.Status().State;
+        var automatic = new AutomaticTempPolicy();
+        // Deferred approvals always take priority. Never run a second batch in the same audit.
+        if (deferredState == "Pending" || (deferredState is "None" or "Finished" && AutomaticTempPolicy.SystemTempVolumeLow() && automatic.Status().State == "Enabled"))
         {
             // Revalidate the opted-in task, resource limits, power, input and protected workloads.
             bool Guard()
@@ -236,7 +240,8 @@ internal static class ScheduledAudit
                 }
                 catch { return false; }
             }
-            _ = deferred.RunWhenReady(Guard);
+            if (deferredState == "Pending") _ = deferred.RunWhenReady(Guard);
+            else _ = automatic.RunWhenReady(Guard);
         }
     }
 }
