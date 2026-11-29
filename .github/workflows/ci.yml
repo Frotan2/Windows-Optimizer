@@ -126,6 +126,9 @@ jobs:
       - name: Build canonical WPF desktop (warnings as errors)
         shell: pwsh
         run: dotnet build src/SystemGuardian.Desktop -c Release --nologo /p:TreatWarningsAsErrors=true
+      - name: Build windowless audit worker
+        shell: pwsh
+        run: dotnet build src/SystemGuardian.Worker -c Release --nologo /p:TreatWarningsAsErrors=true
       - name: Run Pester (PowerShell module)
         shell: pwsh
         run: |

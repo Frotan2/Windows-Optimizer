@@ -13,12 +13,12 @@ try {
         }
     }
     if (-not (Test-Path -LiteralPath $iscc)) { throw 'ISCC.exe not found.' }
-    foreach ($component in @('app','cli')) {
-        $project = if ($component -eq 'app') { 'src/SystemGuardian.Desktop' } else { 'src/SystemGuardian.Cli' }
+    foreach ($component in @('app','cli','worker')) {
+        $project = if ($component -eq 'app') { 'src/SystemGuardian.Desktop' } elseif ($component -eq 'cli') { 'src/SystemGuardian.Cli' } else { 'src/SystemGuardian.Worker' }
         dotnet publish $project -c Release -r win-x64 --self-contained true -o "installer/publish/$component"
         if ($LASTEXITCODE -ne 0) { throw "Publish failed: $component" }
     }
-    foreach ($file in @('installer/publish/app/SystemGuardian.exe','installer/publish/cli/guardian.exe')) {
+    foreach ($file in @('installer/publish/app/SystemGuardian.exe','installer/publish/cli/guardian.exe','installer/publish/worker/guardian-worker.exe')) {
         if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { throw "Missing $file" }
     }
     & $iscc installer/SystemGuardian.iss

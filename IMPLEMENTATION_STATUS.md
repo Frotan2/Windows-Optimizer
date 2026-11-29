@@ -50,3 +50,8 @@ Baseline 0e706d76: Core tests, static analysis, CodeQL and every C# build passed
 - On-demand per-process CPU delta with process start-time identity, normalized to machine CPU capacity, unknown for unavailable samples. No process throttling or termination.
 - Optional NVIDIA query from known driver paths only, fixed read-only arguments, timeout, no shell/PATH/download/persistent GPU polling. Parser tests do not substitute for RTX hardware validation. CPU temperature and SSD SMART remain unavailable.
 - Confirmed WPF 1c15cbb CI 46257228976 and CodeQL 46257228978 passed, installed main window responsive. Native metrics ddf884c CI 46257323683 passed, 5-sample collector on 4-logical-CPU hosted runner: 2513 ms wall, 15.625 ms process CPU, 0.1554% machine CPU average, 26.64 MiB working set. Not a target laptop benchmark.
+
+## Windowless scheduled advisor (pending CI)
+- New WinExe worker shares task ownership policy. Existing legacy task remains supported; disable and enable once to migrate. New tasks use worker, no console flash; uninstall still verifies exact path/principal before removal.
+- Atomic bounded local report (up to 48 samples over 7 days), CPU/RAM/system-drive free space with advisory recommendations on repeated high samples. No automatic deletion or app changes. Tests check history bounds, unknown readings and actual installed worker path/report.
+- 0dbce52 CI 46257500722 and CodeQL 46257500724 passed including 14 Windows integration tests, 13 Pester, installed UI launch, read-only power status and installer lifecycle. Real machine power changes remain unverified.

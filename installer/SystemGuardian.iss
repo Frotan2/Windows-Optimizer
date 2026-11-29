@@ -1,6 +1,6 @@
 ; Unsigned maintenance preview; no elevation, no privileged broker or elevated service.
 #define MyAppName "System Guardian"
-#define MyAppVersion "0.4.1"
+#define MyAppVersion "0.4.2"
 [Setup]
 AppId={{B9C0A6E1-2F3A-4B1C-9D4E-7A8B6C5D4E3F}
 AppName={#MyAppName}
@@ -21,6 +21,7 @@ UninstallDisplayIcon={app}\app\SystemGuardian.exe
 [Files]
 Source: "publish\app\*"; DestDir: "{app}\app"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "publish\cli\*"; DestDir: "{app}\cli"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "publish\worker\*"; DestDir: "{app}\worker"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\README.md"; DestDir: "{app}"; Flags: ignoreversion
 [Icons]
 Name: "{group}\System Guardian"; Filename: "{app}\app\SystemGuardian.exe"; WorkingDir: "{app}\app"

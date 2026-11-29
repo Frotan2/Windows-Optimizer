@@ -21,9 +21,9 @@
     <Copyright>Copyright (c) System Guardian contributors.</Copyright>
     <RepositoryUrl>https://github.com/Frotan2/Windows-Optimizer</RepositoryUrl>
     <PackageProjectUrl>https://github.com/Frotan2/Windows-Optimizer</PackageProjectUrl>
-    <Version>0.4.1-preview</Version>
-    <AssemblyVersion>0.4.1.0</AssemblyVersion>
-    <FileVersion>0.4.1.0</FileVersion>
+    <Version>0.4.2-preview</Version>
+    <AssemblyVersion>0.4.2.0</AssemblyVersion>
+    <FileVersion>0.4.2.0</FileVersion>
   </PropertyGroup>
 
   <PropertyGroup>

@@ -2,7 +2,7 @@
   <DockPanel Margin="22">
     <Border DockPanel.Dock="Top" Background="#162D40" CornerRadius="12" Padding="20" Margin="0,0,0,14">
       <Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-        <StackPanel><TextBlock Text="SYSTEM GUARDIAN" Foreground="White" FontSize="25" FontWeight="Bold"/><TextBlock Text="Local maintenance • Personal edition • 0.4.1 preview" Foreground="#C1D9DD" Margin="0,5,0,0"/></StackPanel>
+        <StackPanel><TextBlock Text="SYSTEM GUARDIAN" Foreground="White" FontSize="25" FontWeight="Bold"/><TextBlock Text="Local maintenance • Personal edition • 0.4.2 preview" Foreground="#C1D9DD" Margin="0,5,0,0"/></StackPanel>
         <Button Grid.Column="1" Content="Refresh" Click="Refresh_Click" VerticalAlignment="Center"/>
       </Grid>
     </Border>
@@ -51,12 +51,12 @@
       <TabItem Header="Automation">
         <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="10">
           <TextBlock Text="Local scheduled maintenance" Style="{StaticResource Section}"/>
-          <Border Style="{StaticResource Card}"><StackPanel><TextBlock Text="Optional automatic audit" FontSize="18" FontWeight="SemiBold"/><TextBlock Text="Runs approximately hourly when signed in, idle and plugged in. No resident optimizer process; no automatic deletion or changes to apps. Local CPU/RAM report only." Margin="0,8,0,12"/><WrapPanel><Button Content="Enable" Tag="enable-audit" Click="Audit_Click"/><Button Content="Disable" Tag="disable-audit" Click="Audit_Click"/><Button Content="Check status" Tag="audit-status" Click="Audit_Click"/></WrapPanel><TextBlock x:Name="AuditStatus" Text="Select Check status."/></StackPanel></Border>
+          <Border Style="{StaticResource Card}"><StackPanel><TextBlock Text="Optional automatic audit" FontSize="18" FontWeight="SemiBold"/><TextBlock Text="Runs approximately hourly when signed in, idle and plugged in. No resident optimizer process; no automatic deletion or changes to apps. Windowless worker; local CPU, RAM and disk history (up to 48 samples) with advisory recommendations." Margin="0,8,0,12"/><WrapPanel><Button Content="Enable" Tag="enable-audit" Click="Audit_Click"/><Button Content="Disable" Tag="disable-audit" Click="Audit_Click"/><Button Content="Check status" Tag="audit-status" Click="Audit_Click"/></WrapPanel><TextBlock x:Name="AuditStatus" Text="Select Check status."/></StackPanel></Border>
           <TextBlock Text="Performance and battery" Style="{StaticResource Section}"/>
           <TextBlock Text="Use Windows power settings for supported, reversible controls. Guardian does not alter GPU drivers, services or active applications." Margin="0,0,0,12"/>
           <Border Style="{StaticResource Card}"><StackPanel>
             <TextBlock Text="Reversible power plan" FontSize="18" FontWeight="SemiBold"/>
-            <TextBlock Text="Change only an existing Windows power plan after confirmation. High performance may increase heat and battery use; available only when plugged in. Restore the previous plan before uninstalling." Margin="0,8,0,10"/>
+            <TextBlock Text="Change only an existing Windows power plan after confirmation. High performance may increase heat and battery use; can be activated only when plugged in; remains active until changed or restored. Restore the previous plan before uninstalling." Margin="0,8,0,10"/>
             <WrapPanel><Button Content="Current plan" Click="PowerStatus_Click"/><Button Content="Balanced..." Tag="balanced" Click="PowerApply_Click"/><Button Content="High performance..." Tag="high" Click="PowerApply_Click"/><Button Content="Restore previous..." Click="PowerRestore_Click"/></WrapPanel>
             <TextBlock x:Name="PowerStatus" Text="Select Current plan to inspect."/>
           </StackPanel></Border>

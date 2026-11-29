@@ -51,8 +51,14 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Initial schedule status failed.' }
     & $cli enable-audit
     if ($LASTEXITCODE -ne 0) { throw 'Opt-in task registration failed.' }
-    & $cli scheduled-audit
-    if ($LASTEXITCODE -ne 0) { throw 'Scheduled audit execution failed.' }
+    $worker = Join-Path $dest 'worker\guardian-worker.exe'
+    $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+    $task = Get-ScheduledTask -TaskName "SystemGuardian-Audit-$sid"
+    if ($task.Actions.Execute -ne $worker) { throw 'Task does not target windowless worker.' }
+    Run-Checked $worker @('scheduled-audit')
+    $reportData = Get-Content (Join-Path $env:LOCALAPPDATA 'SystemGuardian\scheduled-audit.json') -Raw | ConvertFrom-Json
+    if ($reportData.history.Count -lt 1 -or $reportData.history.Count -gt 48) { throw 'Audit history invalid.' }
+    Write-Host "Installed windowless worker produced bounded audit history: $($reportData.history.Count) samples."
     & $cli audit-status
     if ($LASTEXITCODE -ne 0) { throw 'Scheduled audit status failed.' }
     & $cli disable-audit

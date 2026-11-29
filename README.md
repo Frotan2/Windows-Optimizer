@@ -6,7 +6,7 @@
 The canonical desktop now uses native WPF; previous WinUI source is retained for investigation and not packaged.
 - Local CPU/RAM/disk/battery readings, on-demand process CPU delta and optional NVIDIA GPU/VRAM/temperature query with unavailable values distinguished; inventory of observed startup entries and large process working sets.
 - Read-only recommendations for measured RAM/disk pressure, review-only startup inventory, and possible duplicate entries; supported Windows Settings links for startup, software, storage, power, updates and security.
-- Explicit opt-in current-user scheduled audit, idle and AC power only; latest aggregate CPU/RAM report stays local. Disable it at any time. Uninstall removes the owned task and retains reports.
+- Explicit opt-in current-user scheduled audit, idle and AC power only; bounded local CPU/RAM/system-drive history and advisory recommendations stay local; a windowless worker is used on new task registrations. Disable it at any time. Uninstall removes the owned task and retains reports.
 - Manual temporary-file cleanup: preview and select old top-level .tmp/.temp files in the current user's local fixed NTFS Temp directory. No recursive, elevated, or scheduled deletion. Explicit confirmation, exact file identity and path verification, hard-link/reparse/lock guards, one-use preview, verified readback. Permanent deletion is not reversible. Approval and outcome records stay in LocalAppData/SystemGuardian/cleanup-history.
 
 - Optional explicit power-plan changes with previous-plan recovery and readback; High Performance requires verified AC at activation. No automatic changes. Restore before uninstall; Windows Power Options remains available.
@@ -15,7 +15,7 @@ The canonical desktop now uses native WPF; previous WinUI source is retained for
 Automated changes to third-party apps, startup or services, privileged broker, system-wide service, rollback execution, automatic workload-driven power profiles, verified physical GPU compatibility, CPU temperature and SMART integration, external AI control, signed updates. Architecture documents describe intended design, not shipped capabilities.
 
 ## Build and test
-The canonical Windows build is `installer/build.ps1` (requires .NET SDK and Inno Setup on build machine). The generated installer packages self-contained WPF and CLI; the end user does not need an SDK. The CI workflow runs Core tests, Windows safety integration tests, Pester, compilation and actual installer/WPF launch/CLI/task lifecycle smoke tests. No stable release publication is enabled.
+The canonical Windows build is `installer/build.ps1` (requires .NET SDK and Inno Setup on build machine). The generated installer packages self-contained WPF, CLI and windowless worker; the end user does not need an SDK. The CI workflow runs Core tests, Windows safety integration tests, Pester, compilation and actual installer/WPF launch/CLI/task lifecycle smoke tests. No stable release publication is enabled.
 
 - `dotnet test tests/SystemGuardian.Core.Tests -c Release`
 - `dotnet test tests/SystemGuardian.Windows.Tests -c Release` (Windows NTFS only; isolated fixtures)

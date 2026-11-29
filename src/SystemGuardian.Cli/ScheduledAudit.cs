@@ -3,6 +3,7 @@ using System.Text.Json;
 using Microsoft.Win32.TaskScheduler;
 using SystemGuardian.Core.Abstractions;
 using SystemGuardian.Core.Models;
+using SystemGuardian.Core.Platform.Windows;
 
 namespace SystemGuardian.Cli;
 
@@ -20,16 +21,20 @@ internal static class ScheduledAudit
         }
     }
 
-    private static string Exe
+    private static string InstallRoot
     {
         get
         {
             var exe = Environment.ProcessPath ?? throw new InvalidOperationException("Executable path unavailable.");
-            if (!string.Equals(Path.GetFileName(exe), "guardian.exe", StringComparison.OrdinalIgnoreCase))
-                throw new InvalidOperationException("Use the published guardian.exe to manage scheduled audits.");
-            return Path.GetFullPath(exe);
+            var name = Path.GetFileName(exe);
+            if (name is not ("guardian.exe" or "guardian-worker.exe"))
+                throw new InvalidOperationException("Use the installed System Guardian application.");
+            var directory = Path.GetDirectoryName(exe) ?? throw new InvalidOperationException("Executable directory unavailable.");
+            return Path.GetFullPath(Path.Combine(directory, ".."));
         }
     }
+    private static string Exe => Path.Combine(InstallRoot, "worker", "guardian-worker.exe");
+    private static string LegacyExe => Path.Combine(InstallRoot, "cli", "guardian.exe");
 
     private static string ReportPath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SystemGuardian", "scheduled-audit.json");
@@ -50,18 +55,21 @@ internal static class ScheduledAudit
             && principal.RunLevel == TaskRunLevel.LUA
             && task.Definition.Actions.Count == 1
             && task.Definition.Actions[0] is ExecAction action
-            && string.Equals(action.Path, Exe, StringComparison.OrdinalIgnoreCase)
+            && (string.Equals(action.Path, Exe, StringComparison.OrdinalIgnoreCase) || string.Equals(action.Path, LegacyExe, StringComparison.OrdinalIgnoreCase))
             && string.Equals(action.Arguments, "scheduled-audit", StringComparison.Ordinal);
     }
 
     internal static void Enable()
     {
+        if (!File.Exists(Exe)) throw new InvalidOperationException("Scheduled worker is missing. Repair the installation.");
         using var ts = new TaskService();
         var existing = ts.GetTask(Name);
         if (existing is not null)
         {
             if (!IsOwned(existing)) throw new InvalidOperationException("A conflicting task exists. No changes were made.");
             existing.Enabled = true;
+            if (existing.Definition.Actions[0] is ExecAction action && string.Equals(action.Path, LegacyExe, StringComparison.OrdinalIgnoreCase))
+                Console.WriteLine("Legacy audit retained. Disable and enable once to switch to the new windowless worker.");
         }
         else
         {
@@ -120,6 +128,12 @@ internal static class ScheduledAudit
                     ? value.GetDouble().ToString("0.0") + "%" : "Unavailable";
                 Console.WriteLine("Last local audit: " + r.GetProperty("timestamp").GetString());
                 Console.WriteLine("CPU: " + Percent("cpuPercent") + " | RAM: " + Percent("ramPercent"));
+                if (r.TryGetProperty("diskFreeGiB", out var disk) && disk.ValueKind == JsonValueKind.Number)
+                    Console.WriteLine($"System drive free: {disk.GetDouble():N1} GiB");
+                if (r.TryGetProperty("history", out var history) && history.ValueKind == JsonValueKind.Array)
+                    Console.WriteLine($"Stored samples: {history.GetArrayLength()} (maximum 48)");
+                if (r.TryGetProperty("recommendations", out var tips) && tips.ValueKind == JsonValueKind.Array)
+                    foreach (var tip in tips.EnumerateArray()) Console.WriteLine("- " + tip.GetString());
             }
             catch { Console.WriteLine("Last local report is unavailable or unreadable."); }
         }
@@ -135,9 +149,25 @@ internal static class ScheduledAudit
         var cpu = metrics.FirstOrDefault(m => m.Kind == MetricKind.CpuUsagePercent && m.HasValue)?.Value;
         var ram = metrics.FirstOrDefault(m => m.Kind == MetricKind.RamUsedPercent && m.HasValue)?.Value;
         if (cpu is null && ram is null) throw new InvalidOperationException("No usable metrics were collected.");
-        // Only the latest aggregate is retained; no process names, telemetry or user file enumeration.
-        var payload = JsonSerializer.Serialize(new { timestamp = DateTimeOffset.UtcNow, cpuPercent = cpu, ramPercent = ram });
+        double? freeGiB = null, freePercent = null;
+        try
+        {
+            var root = Path.GetPathRoot(Environment.SystemDirectory);
+            if (root is not null)
+            {
+                var drive = new DriveInfo(root);
+                if (drive.IsReady && drive.TotalSize > 0)
+                {
+                    freeGiB = drive.AvailableFreeSpace / 1073741824.0;
+                    freePercent = Math.Clamp(100.0 * drive.AvailableFreeSpace / drive.TotalSize, 0, 100);
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         Directory.CreateDirectory(Path.GetDirectoryName(ReportPath)!);
+        using var gate = new FileStream(ReportPath + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        var report = AuditHistory.Append(AuditHistory.Read(ReportPath), new LocalAuditSample(DateTimeOffset.UtcNow, cpu, ram, freeGiB, freePercent));
+        var payload = JsonSerializer.Serialize(report, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
         var tmp = ReportPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
