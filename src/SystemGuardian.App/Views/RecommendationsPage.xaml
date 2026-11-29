@@ -26,8 +26,8 @@
                         <StackPanel Spacing="6">
                             <StackPanel Orientation="Horizontal" Spacing="10">
                                 <TextBlock Text="{x:Bind Title}" Style="{StaticResource SubtitleTextBlockStyle}" />
-                                <TextBlock Text="{x:Bind Category}" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
-                                <TextBlock Text="{x:Bind Risk}" Foreground="{ThemeResource SystemFillColorCautionBrush}" />
+                                <TextBlock Text="{x:Bind Category.ToString()}" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                                <TextBlock Text="{x:Bind Risk.ToString()}" Foreground="{ThemeResource SystemFillColorCautionBrush}" />
                             </StackPanel>
                             <TextBlock Text="{x:Bind Description}" TextWrapping="Wrap" />
                             <TextBlock Text="{x:Bind Reason}" FontWeight="SemiBold" TextWrapping="Wrap" />

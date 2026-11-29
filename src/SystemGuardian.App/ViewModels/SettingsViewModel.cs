@@ -17,9 +17,11 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private string _status = "Settings loaded.";
 
     // Editable scalars (records are immutable; we rebuild the record on save).
+    // TempRetentionDays is double to bind TwoWay to NumberBox.Value (double);
+    // it is cast to int when persisted to GuardianSettings.
     [ObservableProperty] private bool _backgroundAgentEnabled;
     [ObservableProperty] private bool _telemetryEnabled;
-    [ObservableProperty] private int _tempRetentionDays = 14;
+    [ObservableProperty] private double _tempRetentionDays = 14;
     [ObservableProperty] private PerformanceProfile _activeProfile = PerformanceProfile.SmartAdaptive;
 
     public IReadOnlyList<PerformanceProfile> Profiles => ProfileDefinition.All.Select(p => p.Profile).ToList();
@@ -53,7 +55,7 @@ public partial class SettingsViewModel : ObservableObject
         {
             BackgroundAgentEnabled = BackgroundAgentEnabled,
             TelemetryEnabled = TelemetryEnabled,
-            TempRetentionDays = TempRetentionDays,
+            TempRetentionDays = (int)TempRetentionDays,
             ActiveProfile = ActiveProfile,
             Protection = protection
         };
