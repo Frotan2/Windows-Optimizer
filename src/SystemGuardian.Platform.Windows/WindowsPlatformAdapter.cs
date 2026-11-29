@@ -181,8 +181,11 @@ public sealed class WindowsPlatformAdapter : IPlatformAdapter, IDisposable
 
     // WorkingSet64 is bytes; convert to whole megabytes with an explicit,
     // overflow-safe conversion (clamped to long.MaxValue, never a raw double cast).
-    private static long ToWorkingSetMb(ulong bytes) =>
-        bytes / 1048576UL > (ulong)long.MaxValue ? long.MaxValue : (long)(bytes / 1048576UL);
+    private static long ToWorkingSetMb(ulong bytes)
+    {
+        var mb = bytes / 1048576UL;
+        return mb > (ulong)long.MaxValue ? long.MaxValue : (long)mb;
+    }
 
     public Task<IReadOnlyList<StartupItem>> CollectStartupItemsAsync(CancellationToken ct = default)
     {

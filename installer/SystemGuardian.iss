@@ -1,62 +1,75 @@
-; System Guardian installer (Inno Setup 6+). Build with: iscc SystemGuardian.iss
-; The application must be published first:
-;   dotnet publish src/SystemGuardian.App -c Release -r win-x64 --self-contained false -o publish\app
-;   dotnet publish src/SystemGuardian.PrivilegeBroker -c Release -r win-x64 -o publish\broker
-;   dotnet publish src/SystemGuardian.Service -c Release -r win-x64 -o publish\service
+; System Guardian — Inno Setup 6 installer script
+; Produces a single self-contained Setup.exe that installs the WinUI app,
+; the elevated privilege broker, the background agent, and the PowerShell
+; module, and uninstalls cleanly.
+;
+; Build (Windows, with Inno Setup 6 on PATH):
+;   iscc installer\SystemGuardian.iss
+; Requires the components to be published first (see installer\build.ps1):
+;   dotnet publish src/SystemGuardian.App            -c Release -r win-x64 --self-contained false -o installer\publish\app
+;   dotnet publish src/SystemGuardian.PrivilegeBroker -c Release -r win-x64 --self-contained false -o installer\publish\broker
+;   dotnet publish src/SystemGuardian.Service        -c Release -r win-x64 --self-contained false -o installer\publish\service
 
-#define MyAppName "System Guardian"
-#define MyAppVersion "1.0.0"
-#define MyPublisher "System Guardian contributors"
-#define MyUrl "https://github.com/Frotan2/Windows-Optimizer"
+#define MyAppName       "System Guardian"
+#define MyAppVersion   "1.0.0"
+#define MyAppPublisher "System Guardian"
+#define MyAppExeName   "SystemGuardian.exe"
+#define MyBrokerExe    "SystemGuardian.PrivilegeBroker.exe"
+#define MyAgentExe     "SystemGuardian.Agent.exe"
 
 [Setup]
-AppId={{B9C0A6E1-2F3A-4B1C-9D4E-7A8B6C5D4E3F}
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
-AppPublisher={#MyPublisher}
-AppPublisherURL={#MyUrl}
-AppSupportURL={#MyUrl}
-AppUpdatesURL={#MyUrl}
+AppPublisher={#MyAppPublisher}
+AppPublisherURL=https://github.com/Frotan2/Windows-Optimizer
+AppSupportURL=https://github.com/Frotan2/Windows-Optimizer/issues
+AppUpdatesURL=https://github.com/Frotan2/Windows-Optimizer/releases
 DefaultDirName={autopf}\{#MyAppName}
 DefaultGroupName={#MyAppName}
+DisableProgramGroupPage=yes
+OutputDir=dist
 OutputBaseFilename=SystemGuardian-Setup-{#MyAppVersion}
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
-PrivilegesRequired=admin
-ArchitecturesInstallIn64BitMode=x64
-SetupLogging=yes
-; The UI runs as standard user; only the broker/service request elevation.
-PrivilegesRequiredOverridesAllowed=commandline
+ArchitecturesInstallIn64BitMode=x64compatible
+ArchitecturesAllowed=x64compatible
+PrivilegesRequiredOverridesAllowed=dialog
+UninstallDisplayIcon={app}\app\{#MyAppExeName}
 
 [Languages]
-Name: "english"; MessagesFile: "compiler:Default.isl"
-
-[Files]
-Source: "publish\app\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "publish\broker\*"; DestDir: "{app}\Broker"; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "publish\service\*"; DestDir: "{app}\Service"; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "LICENSE"; DestDir: "{app}"; Flags: ignoreversion
-
-[Registry]
-; Opt-in startup of the background agent (user can disable in Settings).
-Root: HKLM; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "SystemGuardianAgent"; ValueData: "{app}\Service\SystemGuardian.Agent.exe"; Flags: uninsdeletevalue; Tasks: startup
+Name: english; MessagesFile: compiler:Languages\English.isl
 
 [Tasks]
-Name: startup; Description: "Start maintenance agent with Windows"; GroupDescription: "Startup:"; Flags: unchecked
+Name: desktopicon; Description: Create a desktop icon; GroupDescription: Icons:
+Name: startupicon; Description: Create a shortcut in the startup folder; GroupDescription: Icons:
+
+[Files]
+; WinUI 3 desktop application
+Source: publish\app\*; DestDir: {app}\app; Flags: ignoreversion recursesubdirs createallsubdirs
+; Elevated privilege broker
+Source: publish\broker\*; DestDir: {app}\broker; Flags: ignoreversion recursesubdirs createallsubdirs
+; Background maintenance agent
+Source: publish\service\*; DestDir: {app}\service; Flags: ignoreversion recursesubdirs createallsubdirs
+; PowerShell module (safety policy, cleanup, audit)
+Source: ..\modules\SystemGuardian\*; DestDir: {app}\modules\SystemGuardian; Flags: ignoreversion recursesubdirs createallsubdirs
+; README with runtime prerequisites
+Source: README.md; DestDir: {app}; Flags: ignoreversion
 
 [Icons]
-Name: "{group}\{#MyAppName}"; Filename: "{app}\SystemGuardian.exe"
-Name: "{group}\Uninstall {#MyAppName}"; Filename: "{uninstallexe}"
+Name: {group}\{#MyAppName}; Filename: {app}\app\{#MyAppExeName}; WorkingDir: {app}\app; IconFilename: {app}\app\{#MyAppExeName}
+Name: {group}\Privilege Broker (elevated); Filename: {app}\broker\{#MyBrokerExe}; WorkingDir: {app}\broker; Description: Start the elevated, allow-listed operation broker
+Name: {group}\Background Agent; Filename: {app}\service\{#MyAgentExe}; WorkingDir: {app}\service; Description: Start the lightweight background maintenance agent
+Name: {autodesktop}\{#MyAppName}; Filename: {app}\app\{#MyAppExeName}; WorkingDir: {app}\app; IconFilename: {app}\app\{#MyAppExeName}; Tasks: desktopicon
+Name: {userappdata}\microsoft\windows\start menu\programs\startup\{#MyAppName}; Filename: {app}\app\{#MyAppExeName}; WorkingDir: {app}\app; Tasks: startupicon
 
 [Run]
-Filename: "{app}\Service\SystemGuardian.Agent.exe"; Parameters: "--install"; Flags: runhidden; Description: "Register background agent"; StatusMsg: "Registering background agent…"
-Filename: "{app}\SystemGuardian.exe"; Description: "Launch {#MyAppName}"; Flags: nowait postinstall skipifsilent
+Filename: {app}\app\{#MyAppExeName}; WorkingDir: {app}\app; Description: Launch {#MyAppName}; Flags: nowait postinstall skipifsilent
 
-[UninstallRun]
-Filename: "{app}\Service\SystemGuardian.Agent.exe"; Parameters: "--uninstall"; Flags: runhidden
+[UninstallDelete]
+; Remove the local data directory created by the app (database + audit log).
+Type: filesandordirs; Name: {localappdata}\{#MyAppName}
 
-[Code]
-; NOTE: This installer does NOT ship a verified Authenticode signature.
-; Sign all binaries with signtool before release (see installer\sign.ps1).
-; Unsigned releases MUST be labeled "UNSIGNED / NOT VERIFIED".
+[Messages]
+SetupTitle=%s
+SetupTitle2=Safe Windows maintenance

@@ -32,20 +32,55 @@ jobs:
         shell: pwsh
         if: always()
         run: |
-          # Never let failing tests pass unseen: surface every failed test + assertion
-          # message from the detailed console log directly in the step summary.
+          # Never let failing tests pass unseen: emit every failed test + assertion
+          # message as a workflow-command annotation (visible in the job page) and
+          # append them to the step summary.
           $failed = Select-String -Path test.log -Pattern '^\s+(Failed|✘)\s' -ErrorAction SilentlyContinue
+          $emitted = 0
           if ($failed) {
-            "## Failed tests" | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY
-            $failed.Line | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY
-            $msgs = Select-String -Path test.log -Pattern '^\s+Error Message:' -Context 0,6 -ErrorAction SilentlyContinue
-            if ($msgs) {
-              "## Assertion messages" | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY
-              $msgs.Context.PostContext | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY
+            foreach ($line in $failed) {
+              if ($emitted -ge 25) { break }
+              Write-Output "::error::Failed test: $($line.Line.Trim())"
+              $emitted++
+            }
+            $msgs = Select-String -Path test.log -Pattern '^\s+Error Message:' -Context 0,8 -ErrorAction SilentlyContinue
+            foreach ($m in $msgs) {
+              if ($emitted -ge 40) { break }
+              $body = ($m.Context.PostContext | ForEach-Object { $_.Trim() }) -join ' | '
+              Write-Output "::error::Assertion: $body"
+              $emitted++
             }
           } else {
-            Write-Output "No failed-test markers found in test.log."
+            Write-Output "::notice::No failed-test markers found in test.log."
           }
+      - name: Post test-failure digest to PR
+        shell: pwsh
+        if: failure()
+        run: |
+          $prNumber = [int]($env:GITHUB_REF -replace '^refs/pull/(\d+)/merge$', '$1')
+          if ($prNumber -le 0) { exit 0 }
+          $failed = Select-String -Path test.log -Pattern '^\s+(Failed|✘)\s' -ErrorAction SilentlyContinue
+          $body = "## :x: Core unit tests failed (run $env:GITHUB_RUN_ID)`n`n"
+          if ($failed) {
+            $body += "**Failed tests:**`n`n"
+            $body += ($failed | ForEach-Object { "- $($_.Line.Trim())" }) -join "`n"
+            $msgs = Select-String -Path test.log -Pattern '^\s+Error Message:' -Context 0,8 -ErrorAction SilentlyContinue
+            if ($msgs) {
+              $body += "`n**Assertion messages:**`n`n"
+              foreach ($m in $msgs) {
+                $body += "- $($m.Line.Trim())`n  `n"
+                $body += (($m.Context.PostContext | ForEach-Object { "  $($_.Trim())" }) -join "`n") + "`n"
+              }
+            }
+          } else {
+            $body += "No failed-test markers found in test.log. The test host may have crashed or the output format changed — inspect the uploaded `test.log` artifact."
+          }
+          $body += "`nFull log: see the `core-test-results` artifact (test.log + TRX)."
+          $payload = @{ body = $body } | ConvertTo-Json -Compress
+          Invoke-RestMethod -Uri "https://api.github.com/repos/$env:GITHUB_REPOSITORY/issues/$prNumber/comments" `
+            -Method Post -Headers @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/vnd.github+json" } `
+            -Body $payload -ContentType 'application/json' | Out-Null
+          Write-Output "Posted failure digest to PR #$prNumber."
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@v4
@@ -68,39 +103,82 @@ jobs:
       - name: Build platform-independent core
         shell: pwsh
         run: |
+          . .github/scripts/Emit-BuildErrors.ps1
           dotnet build src/SystemGuardian.Core -c Release --nologo 2>&1 | Tee-Object -FilePath build-core.log
-          exit $LASTEXITCODE
+          $code = $LASTEXITCODE
+          if ($code -ne 0) { Emit-BuildErrors build-core.log }
+          exit $code
       - name: Build Windows platform layer
         shell: pwsh
         run: |
+          . .github/scripts/Emit-BuildErrors.ps1
           dotnet build src/SystemGuardian.Platform.Windows -c Release --nologo 2>&1 | Tee-Object -FilePath build-platform.log
-          exit $LASTEXITCODE
+          $code = $LASTEXITCODE
+          if ($code -ne 0) { Emit-BuildErrors build-platform.log }
+          exit $code
       - name: Build privilege broker
         shell: pwsh
         run: |
+          . .github/scripts/Emit-BuildErrors.ps1
           dotnet build src/SystemGuardian.PrivilegeBroker -c Release --nologo 2>&1 | Tee-Object -FilePath build-broker.log
-          exit $LASTEXITCODE
+          $code = $LASTEXITCODE
+          if ($code -ne 0) { Emit-BuildErrors build-broker.log }
+          exit $code
       - name: Build background agent
         shell: pwsh
         run: |
+          . .github/scripts/Emit-BuildErrors.ps1
           dotnet build src/SystemGuardian.Service -c Release --nologo 2>&1 | Tee-Object -FilePath build-service.log
-          exit $LASTEXITCODE
+          $code = $LASTEXITCODE
+          if ($code -ne 0) { Emit-BuildErrors build-service.log }
+          exit $code
       - name: Build CLI
         shell: pwsh
         run: |
+          . .github/scripts/Emit-BuildErrors.ps1
           dotnet build src/SystemGuardian.Cli -c Release --nologo 2>&1 | Tee-Object -FilePath build-cli.log
-          exit $LASTEXITCODE
+          $code = $LASTEXITCODE
+          if ($code -ne 0) { Emit-BuildErrors build-cli.log }
+          exit $code
       - name: Build WinUI app (warnings as errors)
         shell: pwsh
         run: |
+          . .github/scripts/Emit-BuildErrors.ps1
           dotnet build src/SystemGuardian.App -c Release --nologo /p:TreatWarningsAsErrors=true 2>&1 | Tee-Object -FilePath build-app.log
-          exit $LASTEXITCODE
+          $code = $LASTEXITCODE
+          if ($code -ne 0) { Emit-BuildErrors build-app.log }
+          exit $code
       - name: Run Pester (PowerShell module)
         shell: pwsh
         run: |
+          . .github/scripts/Emit-BuildErrors.ps1
           Install-Module Pester -Force -SkipPublisherCheck -Scope CurrentUser
           Invoke-Pester tests/SystemGuardian.Tests -CI -Output Detailed 2>&1 | Tee-Object -FilePath pester.log
-          exit $LASTEXITCODE
+          $code = $LASTEXITCODE
+          if ($code -ne 0) { Emit-BuildErrors pester.log }
+          exit $code
+      - name: Post build/Pester failure digest to PR
+        shell: pwsh
+        if: failure()
+        run: |
+          $prNumber = [int]($env:GITHUB_REF -replace '^refs/pull/(\d+)/merge$', '$1')
+          if ($prNumber -le 0) { exit 0 }
+          $body = "## :x: Windows build / Pester failed (run $env:GITHUB_RUN_ID)`n`n"
+          foreach ($log in @('build-core.log','build-platform.log','build-broker.log','build-service.log','build-cli.log','build-app.log','pester.log')) {
+            if (-not (Test-Path $log)) { continue }
+            $errs = Select-String -Path $log -Pattern 'error [A-Z]+[0-9]+|Build FAILED|FAILED|Tests completed.*failed|Describing|Context|It ' -ErrorAction SilentlyContinue
+            if ($errs) {
+              $body += "### $log`n`n"
+              $body += ($errs | Select-Object -First 40 | ForEach-Object { "- $($_.Line.Trim())" }) -join "`n"
+              $body += "`n"
+            }
+          }
+          $body += "Full logs: see the `windows-build-logs` artifact."
+          $payload = @{ body = $body } | ConvertTo-Json -Compress
+          Invoke-RestMethod -Uri "https://api.github.com/repos/$env:GITHUB_REPOSITORY/issues/$prNumber/comments" `
+            -Method Post -Headers @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/vnd.github+json" } `
+            -Body $payload -ContentType 'application/json' | Out-Null
+          Write-Output "Posted failure digest to PR #$prNumber."
       - name: Upload build & Pester logs
         if: always()
         uses: actions/upload-artifact@v4
