@@ -147,7 +147,10 @@ jobs:
         run: |
           # Detailed verbosity so the XamlCompiler child-process errors are
           # captured in build-app.log and emitted as annotations below.
-          dotnet build src/SystemGuardian.App -c Release --nologo -v detailed /p:TreatWarningsAsErrors=true 2>&1 | Tee-Object -FilePath build-app.log
+          # /p:UseXamlCompilerExecutable=false is a GLOBAL property (the
+          # targets file reassigns it to true; global properties cannot be
+          # overridden), forcing the in-process Roslyn XAML compiler.
+          dotnet build src/SystemGuardian.App -c Release --nologo -v detailed /p:TreatWarningsAsErrors=true /p:UseXamlCompilerExecutable=false 2>&1 | Tee-Object -FilePath build-app.log
           $code = $LASTEXITCODE
           if ($code -ne 0) {
             & .github/scripts/Emit-BuildErrors.ps1 build-app.log
