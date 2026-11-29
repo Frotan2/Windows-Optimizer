@@ -1,9 +1,11 @@
 using SystemGuardian.Core;
 using SystemGuardian.Core.Abstractions;
+using SystemGuardian.Core.Auditing;
 using SystemGuardian.Core.Configuration;
 using SystemGuardian.Core.Models;
 using SystemGuardian.Core.Monitoring;
 using SystemGuardian.Core.Platform.Windows;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
@@ -45,7 +47,7 @@ public sealed class Agent : BackgroundService
         var profiles = _sp.GetRequiredService<IProfileManager>();
         var decisions = _sp.GetRequiredService<IDecisionEngine>();
         var store = _sp.GetRequiredService<IPersistenceStore>();
-        var audit = _sp.GetRequiredService<Auditing.AuditLogger>();
+        var audit = _sp.GetRequiredService<AuditLogger>();
         var settings = await store.GetSettingsAsync(ct).ConfigureAwait(false);
 
         if (!settings.BackgroundAgentEnabled)
