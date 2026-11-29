@@ -15,11 +15,18 @@ try
     switch (command)
     {
         case "enable-audit": ScheduledAudit.Enable(); return;
+        case "enable-active-monitor": ScheduledAudit.Enable(activeMonitoring: true); return;
         case "disable-audit": ScheduledAudit.Disable(); return;
         case "audit-status": ScheduledAudit.Status(); return;
         case "safety-policy": ShowSafetyPolicy(); return;
         case "deferred-status":
             Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(new DeferredCleanup().Status()));
+            return;
+        case "memory-review":
+            Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(MemoryIntelligence.Collect()));
+            return;
+        case "disk-review":
+            Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(DiskIntelligence.Scan(args.Skip(1).FirstOrDefault() ?? Path.GetPathRoot(Environment.SystemDirectory)!)));
             return;
         case "smart-review":
             using (var platform = new WindowsPlatformAdapter(Microsoft.Extensions.Logging.Abstractions.NullLogger<WindowsPlatformAdapter>.Instance))

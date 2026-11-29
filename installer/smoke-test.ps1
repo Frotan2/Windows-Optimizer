@@ -44,6 +44,14 @@ try {
     $review = (& $cli smart-review) | ConvertFrom-Json
     if ($LASTEXITCODE -ne 0 -or $null -eq $review.Timestamp -or $review.Findings.Count -lt 1) { throw 'Installed smart review failed.' }
     Write-Host "Installed smart review produced $($review.Findings.Count) evidence-based findings."
+    $memory = (& $cli memory-review) | ConvertFrom-Json
+    if ($LASTEXITCODE -ne 0 -or $memory.TotalMiB -le 0 -or $memory.Apps.Count -lt 1) { throw 'Installed memory diagnosis failed.' }
+    $fixture = Join-Path $env:RUNNER_TEMP ('guardian-disk-fixture-' + [Guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Path $fixture | Out-Null
+    Set-Content (Join-Path $fixture 'pyproject.toml') 'fixture'
+    $diskReview = (& $cli disk-review $fixture) | ConvertFrom-Json
+    if ($LASTEXITCODE -ne 0 -or $diskReview.Projects.Count -ne 1 -or -not $diskReview.Complete) { throw 'Installed disk diagnosis failed.' }
+    Write-Host "Installed memory and disk diagnostics verified."
     & $cli startup-status
     if ($LASTEXITCODE -ne 0) { throw 'Startup inventory failed.' }
     & $cli power-status
@@ -68,6 +76,11 @@ try {
     Write-Host "Installed windowless worker produced bounded audit history: $($reportData.history.Count) samples."
     & $cli audit-status
     if ($LASTEXITCODE -ne 0) { throw 'Scheduled audit status failed.' }
+    & $cli enable-active-monitor
+    if ($LASTEXITCODE -ne 0) { throw 'Active monitor configuration failed.' }
+    $activeTask = Get-ScheduledTask -TaskName "SystemGuardian-Audit-$sid"
+    if ($activeTask.Settings.RunOnlyIfIdle -or -not $activeTask.Settings.DisallowStartIfOnBatteries) { throw 'Active monitor policy invalid.' }
+    Write-Host 'Active monitoring policy verified; deferred cleanup still requires idle guard.'
     & $cli disable-audit
     if ($LASTEXITCODE -ne 0) { throw 'Task removal failed.' }
     & $cli enable-audit

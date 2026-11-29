@@ -59,7 +59,7 @@ internal static class ScheduledAudit
             && string.Equals(action.Arguments, "scheduled-audit", StringComparison.Ordinal);
     }
 
-    internal static void Enable()
+    internal static void Enable(bool activeMonitoring = false)
     {
         if (!File.Exists(Exe)) throw new InvalidOperationException("Scheduled worker is missing. Repair the installation.");
         using var ts = new TaskService();
@@ -67,7 +67,27 @@ internal static class ScheduledAudit
         if (existing is not null)
         {
             if (!IsOwned(existing)) throw new InvalidOperationException("A conflicting task exists. No changes were made.");
-            existing.Enabled = true;
+            if (activeMonitoring)
+            {
+                if (existing.State == TaskState.Running) throw new InvalidOperationException("Audit is running. Try again after it finishes.");
+                var definition = existing.Definition;
+                definition.Settings.Enabled = true;
+                definition.Settings.RunOnlyIfIdle = false;
+                definition.Settings.DisallowStartIfOnBatteries = true;
+                definition.Settings.StopIfGoingOnBatteries = true;
+                definition.Settings.WakeToRun = false;
+                definition.Settings.StartWhenAvailable = false;
+                definition.Settings.ExecutionTimeLimit = TimeSpan.FromMinutes(2);
+                definition.Settings.MultipleInstances = TaskInstancesPolicy.IgnoreNew;
+                definition.Triggers.Clear();
+                var frequent = new DailyTrigger { StartBoundary = DateTime.Now.AddMinutes(2), DaysInterval = 1 };
+                frequent.Repetition.Interval = TimeSpan.FromMinutes(15);
+                frequent.Repetition.Duration = TimeSpan.FromDays(1);
+                definition.Triggers.Add(frequent);
+                using var identity = WindowsIdentity.GetCurrent();
+                ts.RootFolder.RegisterTaskDefinition(Name, definition, TaskCreation.Update, identity.Name, null, TaskLogonType.InteractiveToken);
+            }
+            else existing.Enabled = true;
             if (existing.Definition.Actions[0] is ExecAction action && string.Equals(action.Path, LegacyExe, StringComparison.OrdinalIgnoreCase))
                 Console.WriteLine("Legacy audit retained. Disable and enable once to switch to the new windowless worker.");
         }
@@ -81,13 +101,13 @@ internal static class ScheduledAudit
             td.Principal.RunLevel = TaskRunLevel.LUA;
             td.Settings.DisallowStartIfOnBatteries = true;
             td.Settings.StopIfGoingOnBatteries = true;
-            td.Settings.RunOnlyIfIdle = true;
+            td.Settings.RunOnlyIfIdle = !activeMonitoring;
             td.Settings.WakeToRun = false;
             td.Settings.StartWhenAvailable = false;
             td.Settings.ExecutionTimeLimit = TimeSpan.FromMinutes(2);
             td.Settings.MultipleInstances = TaskInstancesPolicy.IgnoreNew;
             var trigger = new DailyTrigger { StartBoundary = DateTime.Now.AddMinutes(10), DaysInterval = 1 };
-            trigger.Repetition.Interval = TimeSpan.FromHours(1);
+            trigger.Repetition.Interval = activeMonitoring ? TimeSpan.FromMinutes(15) : TimeSpan.FromHours(1);
             trigger.Repetition.Duration = TimeSpan.FromDays(1);
             td.Triggers.Add(trigger);
             td.Actions.Add(new ExecAction(Exe, "scheduled-audit", Path.GetDirectoryName(Exe)));
@@ -96,7 +116,11 @@ internal static class ScheduledAudit
         var check = ts.GetTask(Name);
         if (check is null || !IsOwned(check) || !check.Enabled)
             throw new InvalidOperationException("Scheduled audit could not be verified.");
-        Console.WriteLine("Scheduled audit enabled. Hourly when signed in, idle and on AC power. File cleanup requires a separate exact-file approval.");
+        if (activeMonitoring && check.Definition.Settings.RunOnlyIfIdle) throw new InvalidOperationException("Active monitoring mode could not be verified.");
+        Console.WriteLine(check.Definition.Settings.RunOnlyIfIdle
+            ? "Scheduled audit enabled: idle and AC power."
+            : "Active monitoring enabled: approximately every 15 minutes while signed in and plugged in. No continuous resident process.");
+        Console.WriteLine("File cleanup still requires exact approval and separate idle/workload checks.");
     }
 
     internal static void Disable()
@@ -119,7 +143,7 @@ internal static class ScheduledAudit
         using var ts = new TaskService();
         var task = ts.GetTask(Name);
         if (task is not null && !IsOwned(task)) throw new InvalidOperationException("Conflicting task detected; no changes made.");
-        Console.WriteLine(task?.Enabled == true ? "Scheduled audit: ON (idle, AC power, signed in)." : "Scheduled audit: OFF.");
+        Console.WriteLine(task?.Enabled == true ? (task.Definition.Settings.RunOnlyIfIdle ? "Scheduled audit: ON (idle, AC power, signed in)." : "Active monitoring: ON (AC power, signed in).") : "Scheduled audit: OFF.");
         if (File.Exists(ReportPath))
         {
             try
@@ -177,6 +201,21 @@ internal static class ScheduledAudit
             File.Move(tmp, ReportPath, overwrite: true);
         }
         finally { if (File.Exists(tmp)) File.Delete(tmp); }
+        // Attribute high memory during a normal audit, including during active use.
+        // Keep only the most recent pressure capture; never terminate or trim processes.
+        if (MemoryIntelligence.ShouldCapture(ram))
+        {
+            var pressurePath = Path.Combine(Path.GetDirectoryName(ReportPath)!, "memory-pressure.json");
+            var pressureTemp = pressurePath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
+            {
+                var memory = MemoryIntelligence.Collect(timeout.Token);
+                await File.WriteAllTextAsync(pressureTemp,
+                    JsonSerializer.Serialize(new MemoryPressureCapture(DateTimeOffset.UtcNow, memory)), timeout.Token).ConfigureAwait(false);
+                File.Move(pressureTemp, pressurePath, overwrite: true);
+            }
+            finally { if (File.Exists(pressureTemp)) File.Delete(pressureTemp); }
+        }
         var deferred = new DeferredCleanup();
         if (deferred.Status().State == "Pending")
         {

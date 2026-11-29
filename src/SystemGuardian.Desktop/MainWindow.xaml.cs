@@ -20,17 +20,97 @@ public partial class MainWindow : Window
     private IReadOnlyList<AppInventoryItem> _apps = Array.Empty<AppInventoryItem>();
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(15) };
     private TempCleanupPreview? _preview;
+    private CancellationTokenSource? _diskScan;
     private bool _refreshing, _busy, _closed;
     private static string DataDir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SystemGuardian");
 
     public MainWindow()
     {
         InitializeComponent();
+        DiskRoot.Text = Path.GetPathRoot(Environment.SystemDirectory) ?? Environment.SystemDirectory;
         Hardware.Text = $"{Environment.MachineName}  •  Windows {Environment.OSVersion.Version.Build}  •  {Environment.ProcessorCount} logical processors";
         Loaded += async (_, _) => { await RefreshAsync(true); if (!_closed) _timer.Start(); };
         _timer.Tick += async (_, _) => await RefreshAsync(false);
         Closing += (_, e) => { if (_busy) { e.Cancel = true; Status.Text = "An operation is in progress. Close after its result is displayed."; } };
         Closed += (_, _) => { _closed = true; _timer.Stop(); };
+    }
+
+    private async void Memory_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy) return;
+        _busy = true; MemorySummary.Text = "Measuring memory..."; MemoryGrid.ItemsSource = null; MemoryFindings.Text = "";
+        try
+        {
+            var r = await Task.Run(() => MemoryIntelligence.Collect());
+            ShowMemory(r, "Current snapshot");
+        }
+        catch (Exception ex) { MemorySummary.Text = "Diagnosis unavailable: " + ex.Message; }
+        finally { _busy = false; }
+    }
+    private void ShowMemory(MemoryReport r, string label)
+    {
+            string M(long? value) => value.HasValue ? $"{value.Value:N0} MiB" : "Unavailable";
+            MemorySummary.Text = label + "\n" + $"Physical total: {M(r.TotalMiB)} | Available: {M(r.AvailableMiB)}\nCommitted: {M(r.CommitMiB)} / {M(r.CommitLimitMiB)}\nSystem cache: {M(r.SystemCacheMiB)} | Kernel paged: {M(r.KernelPagedMiB)} | Kernel nonpaged: {M(r.KernelNonpagedMiB)}";
+            MemoryGrid.ItemsSource = r.Apps; MemoryFindings.Text = string.Join("\n\n", r.Findings);
+    }
+    private void Pressure_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy) return;
+        try
+        {
+            var path = Path.Combine(DataDir, "memory-pressure.json");
+            if (!File.Exists(path)) { MemorySummary.Text = "No high-memory capture yet. Enable active monitoring in Automation."; return; }
+            if (new FileInfo(path).Length > 262144) throw new InvalidDataException("Report exceeds size limit.");
+            var capture = JsonSerializer.Deserialize<MemoryPressureCapture>(File.ReadAllText(path))
+                ?? throw new InvalidDataException("Report unavailable.");
+            ShowMemory(capture.Report, $"Captured {capture.Timestamp.LocalDateTime:g} — historical, not live");
+        }
+        catch (Exception ex) { MemorySummary.Text = "Capture unavailable: " + ex.Message; }
+    }
+    private void TaskManager_Click(object sender, RoutedEventArgs e)
+    {
+        try { Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "Taskmgr.exe")) { UseShellExecute = true }); }
+        catch (Exception ex) { MemorySummary.Text = ex.Message; }
+    }
+    private async void ScanDrive_Click(object sender, RoutedEventArgs e) => await ScanDiskAsync(Path.GetPathRoot(Environment.SystemDirectory) ?? Environment.SystemDirectory);
+    private async void ScanUser_Click(object sender, RoutedEventArgs e) => await ScanDiskAsync(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
+    private async void ScanPath_Click(object sender, RoutedEventArgs e) => await ScanDiskAsync(DiskRoot.Text);
+    private async void ChooseFolder_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy) return;
+        var dialog = new Microsoft.Win32.OpenFolderDialog { Title = "Choose a folder to analyze" };
+        if (dialog.ShowDialog(this) == true) await ScanDiskAsync(dialog.FolderName);
+    }
+    private async Task ScanDiskAsync(string root)
+    {
+        if (_busy || string.IsNullOrWhiteSpace(root)) return;
+        _busy = true; DiskRoot.Text = root; DiskSummary.Text = "Scanning metadata (40-second / 200,000-entry budget)...";
+        FolderGrid.ItemsSource = LargeGrid.ItemsSource = ProjectGrid.ItemsSource = CacheGrid.ItemsSource = null;
+        using var ct = new CancellationTokenSource(); _diskScan = ct;
+        try
+        {
+            var r = await Task.Run(() => DiskIntelligence.Scan(root, ct.Token), ct.Token);
+            string G(long b) => $"{b / 1073741824.0:N2} GiB";
+            DiskSummary.Text = $"Drive free: {G(r.DriveAvailableBytes)} / {G(r.DriveTotalBytes)} | Observed logical size: {G(r.ObservedLogicalBytes)}\n{r.EntriesVisited:N0} entries visited; {r.SkippedEntries:N0} skipped. " +
+                (r.Complete ? "Observed traversal complete." : "Partial scan: scan individual folders for detail.");
+            FolderGrid.ItemsSource = r.Folders; LargeGrid.ItemsSource = r.LargeFiles; ProjectGrid.ItemsSource = r.Projects; CacheGrid.ItemsSource = r.ReviewCandidates;
+        }
+        catch (OperationCanceledException) { DiskSummary.Text = "Scan cancelled. No changes made."; }
+        catch (Exception ex) { DiskSummary.Text = "Scan unavailable: " + ex.Message; }
+        finally { _diskScan = null; _busy = false; }
+    }
+    private void CancelDisk_Click(object sender, RoutedEventArgs e) => _diskScan?.Cancel();
+    private void OpenDiskItem(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (sender is not DataGrid { SelectedItem: DiskItem item }) return;
+        try
+        {
+            var folder = item.Kind == "File" ? Path.GetDirectoryName(item.Path) : item.Path;
+            if (folder is null || !Directory.Exists(folder)) throw new InvalidOperationException("Folder no longer exists.");
+            var info = new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe")) { UseShellExecute = false };
+            info.ArgumentList.Add(folder); Process.Start(info);
+        }
+        catch (Exception ex) { DiskSummary.Text = ex.Message; }
     }
 
     private async void SmartReview_Click(object sender, RoutedEventArgs e)
@@ -235,7 +315,7 @@ public partial class MainWindow : Window
 
     private async void Audit_Click(object sender, RoutedEventArgs e)
     {
-        if (_busy || sender is not Button { Tag: string command } || command is not ("enable-audit" or "disable-audit" or "audit-status")) return;
+        if (_busy || sender is not Button { Tag: string command } || command is not ("enable-audit" or "enable-active-monitor" or "disable-audit" or "audit-status")) return;
         _busy = true;
         try
         {

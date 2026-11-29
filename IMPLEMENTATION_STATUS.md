@@ -85,3 +85,12 @@ Baseline 0e706d76: Core tests, static analysis, CodeQL and every C# build passed
 
 ## Deferred safety closure
 - Guard now refreshes actual CPU/RAM, AC/idle and owned-task status immediately before the operation and before each file; guard failure stops all remaining files in the batch. Disable removes the owned task before cancelling approval; no unowned task is modified. Receipt includes unmatched approved entries. Added expiry and interrupted-claim regression tests. Final head still requires exact CI and CodeQL; no production hardware validation or broad autonomous optimization claim.
+
+## 0.6.0 intelligence increment (pending CI)
+Native memory attribution and bounded disk/project scan, WPF tabs, CLI and fixture tests, installed smoke verification. No personal file mutation; old timestamps do not establish disuse. Memory is a snapshot, not a leak diagnosis. Logical sizes are not exact occupied bytes. Existing scheduled audit retained. 0.5.2 main public release remains available.
+
+Active monitoring increment: explicit opt-in 15-minute AC-only non-idle task mode (existing idle mode retained). Latest memory attribution persisted only on high measured RAM; no process changes or auto RAM flush. Installed smoke verifies task settings. All changes pending CI; exact hardware cause remains unknown until actual report is collected.
+
+Disk review: distinguish cache/build-like folder names (including node_modules, virtual environments, media caches) from projects; list observed sizes and partial coverage only. No automatic removal. Upgrade test pinned to the actual installed public 0.5.2 release commit. Pending exact CI and CodeQL.
+
+CI 46295990181: four xUnit theory inputs used Int32 for nullable Double; corrected explicit double literals, no product-logic bypass. Updated active-task enable to avoid editing stale task object after registration. Re-run all gates.
