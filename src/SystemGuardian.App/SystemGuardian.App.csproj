@@ -7,6 +7,9 @@
     <AssemblyName>SystemGuardian</AssemblyName>
     <UseWinUI>true</UseWinUI>
     <WindowsPackageType>None</WindowsPackageType>
+    <!-- Run the XAML compiler in-process (Roslyn task) instead of the
+         net472 XamlCompiler.exe, which fails silently under .NET Core MSBuild. -->
+    <UseXamlCompilerExecutable>false</UseXamlCompilerExecutable>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <Description>System Guardian desktop application (WinUI 3).</Description>
