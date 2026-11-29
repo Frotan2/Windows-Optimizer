@@ -156,7 +156,11 @@ jobs:
           if ($sp) {
             $taskDir = "$env:USERPROFILE\.nuget\packages\microsoft.windowsappsdk\1.6.240829007\tools\net6.0"
             Copy-Item $sp.FullName $taskDir -Force
-            Write-Output "Copied System.Security.Permissions.dll to $taskDir"
+            if (Test-Path "$taskDir\System.Security.Permissions.dll") {
+              Write-Output "::notice::Copied System.Security.Permissions.dll ($($sp.FullName)) to $taskDir"
+            } else {
+              Write-Output "::error::Copy of System.Security.Permissions.dll to $taskDir failed."
+            }
           } else {
             Write-Output "::warning::System.Security.Permissions.dll not found in the NuGet cache."
           }
