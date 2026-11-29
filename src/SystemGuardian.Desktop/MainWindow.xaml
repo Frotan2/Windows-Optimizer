@@ -2,7 +2,7 @@
   <DockPanel Margin="22">
     <Border DockPanel.Dock="Top" Background="#162D40" CornerRadius="12" Padding="20" Margin="0,0,0,14">
       <Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-        <StackPanel><TextBlock Text="SYSTEM GUARDIAN" Foreground="White" FontSize="25" FontWeight="Bold"/><TextBlock Text="Local maintenance • Personal edition • 0.6.0 preview" Foreground="#C1D9DD" Margin="0,5,0,0"/></StackPanel>
+        <StackPanel><TextBlock Text="SYSTEM GUARDIAN" Foreground="White" FontSize="25" FontWeight="Bold"/><TextBlock Text="Local maintenance • Personal edition • 0.6.1 preview" Foreground="#C1D9DD" Margin="0,5,0,0"/></StackPanel>
         <Button Grid.Column="1" Content="Refresh" Click="Refresh_Click" VerticalAlignment="Center"/>
       </Grid>
     </Border>
@@ -46,12 +46,12 @@
       <TabItem Header="Memory">
         <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="10">
           <TextBlock Text="Why is RAM full?" Style="{StaticResource Section}"/>
-          <WrapPanel><Button Content="Diagnose RAM" Click="Memory_Click"/><Button Content="Last high-memory capture" Click="Pressure_Click"/></WrapPanel>
+          <WrapPanel><Button Content="Diagnose RAM" Click="Memory_Click"/><Button Content="Last high-memory capture" Click="Pressure_Click"/><Button Content="Repeated high-memory groups" Click="PressureHistory_Click"/></WrapPanel>
           <TextBlock x:Name="MemorySummary" Text="Run a memory diagnosis." Margin="0,8"/>
           <DataGrid x:Name="MemoryGrid" IsReadOnly="True" CanUserAddRows="False" AutoGenerateColumns="False" Height="280">
             <DataGrid.Columns><DataGridTextColumn Header="Process group" Binding="{Binding Name}" Width="2*"/><DataGridTextColumn Header="Count" Binding="{Binding Count}" Width="*"/><DataGridTextColumn Header="Private MiB" Binding="{Binding PrivateMiB}" Width="*"/><DataGridTextColumn Header="Working set MiB (shared)" Binding="{Binding WorkingSetMiB}" Width="2*"/></DataGrid.Columns>
           </DataGrid>
-          <TextBlock x:Name="MemoryFindings" Margin="0,12"/>
+          <TextBlock x:Name="MemoryFindings" Margin="0,12"/><TextBlock x:Name="PressureTrendStatus" Text="History is local, limited to 16 high-memory observations over seven days." Margin="0,0,0,12"/>
           <Button Content="Windows Task Manager" Click="TaskManager_Click" HorizontalAlignment="Left"/>
         </StackPanel></ScrollViewer>
       </TabItem>
@@ -60,8 +60,8 @@
           <TextBlock Text="Find what fills your drive" Style="{StaticResource Section}"/>
           <TextBlock Text="Read-only metadata. Logical sizes may differ from occupied space. Protected, linked and offline folders may be skipped. No project is deleted based on age." Margin="0,0,0,12"/>
           <TextBox x:Name="DiskRoot" Margin="0,0,0,8" AutomationProperties.Name="Folder to scan"/>
-          <WrapPanel><Button Content="Scan system drive" Click="ScanDrive_Click"/><Button Content="Scan my user folder" Click="ScanUser_Click"/><Button Content="Choose folder..." Click="ChooseFolder_Click"/><Button Content="Scan path" Click="ScanPath_Click"/><Button Content="Cancel" Click="CancelDisk_Click"/></WrapPanel>
-          <TextBlock x:Name="DiskSummary" Text="No scan yet." Margin="0,8"/>
+          <WrapPanel><Button Content="Scan system drive" Click="ScanDrive_Click"/><Button Content="Scan my user folder" Click="ScanUser_Click"/><Button Content="Choose folder..." Click="ChooseFolder_Click"/><Button Content="Scan path" Click="ScanPath_Click"/><Button Content="Deep scan path" Click="DeepScan_Click"/><Button Content="Cancel" Click="CancelDisk_Click"/></WrapPanel>
+          <TextBlock Text="Deep scan: up to three minutes / one million entries. Select a folder for more complete coverage. To reclaim space, use Windows Storage Sense or open and review individual files; no project is automatically removed." Margin="0,0,0,8"/><TextBlock x:Name="DiskSummary" Text="No scan yet." Margin="0,8"/>
           <TextBlock Text="Largest observed folders" Style="{StaticResource Section}"/>
           <DataGrid x:Name="FolderGrid" IsReadOnly="True" CanUserAddRows="False" AutoGenerateColumns="False" Height="220" MouseDoubleClick="OpenDiskItem">
             <DataGrid.Columns><DataGridTextColumn Header="Folder" Binding="{Binding Path}" Width="3*"/><DataGridTextColumn Header="Logical size" Binding="{Binding Size}" Width="*"/><DataGridTextColumn Header="Coverage" Binding="{Binding Coverage}" Width="2*"/></DataGrid.Columns>

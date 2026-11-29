@@ -67,12 +67,12 @@ internal static class ScheduledAudit
         if (existing is not null)
         {
             if (!IsOwned(existing)) throw new InvalidOperationException("A conflicting task exists. No changes were made.");
-            if (activeMonitoring)
+            if (existing.Definition.Settings.RunOnlyIfIdle == activeMonitoring)
             {
                 if (existing.State == TaskState.Running) throw new InvalidOperationException("Audit is running. Try again after it finishes.");
                 var definition = existing.Definition;
                 definition.Settings.Enabled = true;
-                definition.Settings.RunOnlyIfIdle = false;
+                definition.Settings.RunOnlyIfIdle = !activeMonitoring;
                 definition.Settings.DisallowStartIfOnBatteries = true;
                 definition.Settings.StopIfGoingOnBatteries = true;
                 definition.Settings.WakeToRun = false;
@@ -81,7 +81,7 @@ internal static class ScheduledAudit
                 definition.Settings.MultipleInstances = TaskInstancesPolicy.IgnoreNew;
                 definition.Triggers.Clear();
                 var frequent = new DailyTrigger { StartBoundary = DateTime.Now.AddMinutes(2), DaysInterval = 1 };
-                frequent.Repetition.Interval = TimeSpan.FromMinutes(15);
+                frequent.Repetition.Interval = activeMonitoring ? TimeSpan.FromMinutes(15) : TimeSpan.FromHours(1);
                 frequent.Repetition.Duration = TimeSpan.FromDays(1);
                 definition.Triggers.Add(frequent);
                 using var identity = WindowsIdentity.GetCurrent();
@@ -116,7 +116,7 @@ internal static class ScheduledAudit
         var check = ts.GetTask(Name);
         if (check is null || !IsOwned(check) || !check.Enabled)
             throw new InvalidOperationException("Scheduled audit could not be verified.");
-        if (activeMonitoring && check.Definition.Settings.RunOnlyIfIdle) throw new InvalidOperationException("Active monitoring mode could not be verified.");
+        if (check.Definition.Settings.RunOnlyIfIdle == activeMonitoring) throw new InvalidOperationException("Requested monitoring mode could not be verified.");
         Console.WriteLine(check.Definition.Settings.RunOnlyIfIdle
             ? "Scheduled audit enabled: idle and AC power."
             : "Active monitoring enabled: approximately every 15 minutes while signed in and plugged in. No continuous resident process.");
@@ -213,6 +213,7 @@ internal static class ScheduledAudit
                 await File.WriteAllTextAsync(pressureTemp,
                     JsonSerializer.Serialize(new MemoryPressureCapture(DateTimeOffset.UtcNow, memory)), timeout.Token).ConfigureAwait(false);
                 File.Move(pressureTemp, pressurePath, overwrite: true);
+                PressureHistory.Record(Path.Combine(Path.GetDirectoryName(ReportPath)!, "memory-pressure-history.json"), new MemoryPressureCapture(DateTimeOffset.UtcNow, memory));
             }
             finally { if (File.Exists(pressureTemp)) File.Delete(pressureTemp); }
         }

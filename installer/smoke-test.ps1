@@ -81,6 +81,11 @@ try {
     $activeTask = Get-ScheduledTask -TaskName "SystemGuardian-Audit-$sid"
     if ($activeTask.Settings.RunOnlyIfIdle -or -not $activeTask.Settings.DisallowStartIfOnBatteries) { throw 'Active monitor policy invalid.' }
     Write-Host 'Active monitoring policy verified; deferred cleanup still requires idle guard.'
+    & $cli enable-audit
+    if ($LASTEXITCODE -ne 0) { throw 'Switch back to idle audit failed.' }
+    $idleTask = Get-ScheduledTask -TaskName "SystemGuardian-Audit-$sid"
+    if (-not $idleTask.Settings.RunOnlyIfIdle -or -not $idleTask.Settings.DisallowStartIfOnBatteries) { throw 'Idle mode was not restored.' }
+    Write-Host 'Active-to-idle mode switch verified without removing the task.'
     & $cli disable-audit
     if ($LASTEXITCODE -ne 0) { throw 'Task removal failed.' }
     & $cli enable-audit
