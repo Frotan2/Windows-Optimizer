@@ -45,3 +45,8 @@ Baseline 0e706d76: Core tests, static analysis, CodeQL and every C# build passed
 
 ## Reversible power-plan controls (pending CI)
 - Explicit user confirmation for existing Balanced/High Performance plans via supported Windows power APIs. AC status required for High Performance. Durable prior-plan record before mutation, verified readback, no overwrite of an externally changed active plan, no creation or modification of plan internals. Restore is manual and separately confirmed. Restore before uninstall; journal remains local. Tests exercise recovery/conflict/failure using isolated fake backend and native read-only API on CI. No physical power/thermal or speedup claim.
+
+## Hardware and process evidence
+- On-demand per-process CPU delta with process start-time identity, normalized to machine CPU capacity, unknown for unavailable samples. No process throttling or termination.
+- Optional NVIDIA query from known driver paths only, fixed read-only arguments, timeout, no shell/PATH/download/persistent GPU polling. Parser tests do not substitute for RTX hardware validation. CPU temperature and SSD SMART remain unavailable.
+- Confirmed WPF 1c15cbb CI 46257228976 and CodeQL 46257228978 passed, installed main window responsive. Native metrics ddf884c CI 46257323683 passed, 5-sample collector on 4-logical-CPU hosted runner: 2513 ms wall, 15.625 ms process CPU, 0.1554% machine CPU average, 26.64 MiB working set. Not a target laptop benchmark.

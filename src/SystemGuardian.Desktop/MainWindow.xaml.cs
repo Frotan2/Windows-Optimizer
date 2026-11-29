@@ -53,12 +53,27 @@ public partial class MainWindow : Window
                 var drive = drives.FirstOrDefault(d => string.Equals(d.DeviceId, root, StringComparison.OrdinalIgnoreCase));
                 Disk.Text = drive is null ? "Unavailable" : $"{drive.FreeBytes / 1073741824.0:N1} GiB";
                 var processes = await Task.Run(() => _platform.CollectProcessesAsync());
-                Processes.ItemsSource = processes.OrderByDescending(p => p.WorkingSetMB).Take(15).Select(p => $"{p.Name}   •   {p.WorkingSetMB:N0} MiB").ToArray();
+                Processes.ItemsSource = processes.OrderByDescending(p => p.CpuPercent ?? -1).ThenByDescending(p => p.WorkingSetMB).Take(20).Select(p => $"{p.Name}   •   CPU {Percent(p.CpuPercent)}   •   {p.WorkingSetMB:N0} MiB").ToArray();
                 Status.Text = $"Scan complete at {DateTime.Now:t}. Unknown readings are not treated as zero.";
             }
         }
         catch (Exception ex) { Status.Text = "Scan unavailable: " + ex.Message; }
         finally { _refreshing = false; }
+    }
+
+    private async void Gpu_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy) return;
+        _busy = true; GpuStatus.Text = "Checking NVIDIA driver...";
+        try
+        {
+            var result = await NvidiaGpuInspector.InspectAsync();
+            string Format(double? value, string unit) => value.HasValue ? $"{value.Value:0.#}{unit}" : "Unavailable";
+            GpuStatus.Text = result.Message + "\n" + string.Join("\n", result.Gpus.Select(g =>
+                $"{g.Name} • GPU {Format(g.UtilizationPercent, "%")} • VRAM {Format(g.UsedMiB, " MiB")} / {Format(g.TotalMiB, " MiB")} • {Format(g.TemperatureC, " °C")} • Driver {g.Driver}"));
+        }
+        catch (Exception ex) { GpuStatus.Text = "GPU unavailable: " + ex.Message; }
+        finally { _busy = false; }
     }
 
     private async void Analyze_Click(object sender, RoutedEventArgs e)
@@ -69,7 +84,7 @@ public partial class MainWindow : Window
         {
             var hub = new SystemGuardian.Core.Monitoring.MonitoringHub(_platform, NullLogger<SystemGuardian.Core.Monitoring.MonitoringHub>.Instance);
             var snapshot = await Task.Run(() => hub.CollectAsync());
-            var protection = new ProtectionList { AppNames = new(StringComparer.OrdinalIgnoreCase) {
+            var protection = new ProtectionList { ProcessNames = new(StringComparer.OrdinalIgnoreCase) { "ffmpeg", "python", "pythonw", "code", "devenv", "dotnet", "msbuild", "chrome", "msedge", "terminal64", "metatrader", "resolve", "blender", "Adobe Premiere Pro", "NVIDIA", "nvcontainer", "System", "Idle" }, AppNames = new(StringComparer.OrdinalIgnoreCase) {
                 "NVIDIA", "NVIDIA App", "HP Support Assistant", "HP System Event Utility", "Python", "Git", "FFmpeg",
                 "Adobe Premiere Pro", "DaVinci Resolve", "MetaTrader 5", "Microsoft Visual Studio", "Microsoft Edge",
                 "Google Chrome", "Docker Desktop" }};

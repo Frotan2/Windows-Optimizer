@@ -163,6 +163,7 @@ public sealed class ResourceHogRule : IRule
     public IReadOnlyList<Recommendation> Evaluate(SystemSnapshot s, ProtectionList p)
     {
         var hogs = s.Processes
+            .Where(pr => pr.Id > 0 && !Safety.SafetyPolicy.IsProtectedComponent(pr.Name))
             .Where(pr => pr.CpuPercent is > 25)
             .Where(pr => !p.IsProtected(pr.Name) && !p.IsProtected(Path.GetFileNameWithoutExtension(pr.ExecutablePath ?? pr.Name)))
             .OrderByDescending(pr => pr.CpuPercent)
@@ -184,7 +185,7 @@ public sealed class ResourceHogRule : IRule
                 Risk = RiskLevel.Low,
                 Confidence = ConfidenceLevel.High,
                 Reversibility = Reversibility.Manual,
-                SafeAlternative = "Investigate before acting; do not terminate protected or system processes.",
+                SafeAlternative = "Investigate in Task Manager; a high CPU reading can be legitimate. Save your work and avoid interrupting active applications.",
                 ProposedAction = new OperationPlan
                 {
                     OperationKey = "ThrottleProcess",

@@ -181,24 +181,7 @@ public sealed class WindowsPlatformAdapter : IPlatformAdapter, IDisposable
     }
 
     public Task<IReadOnlyList<ProcessInfo>> CollectProcessesAsync(CancellationToken ct = default)
-    {
-        var list = new List<ProcessInfo>();
-        try
-        {
-            foreach (var p in Process.GetProcesses())
-            {
-                try
-                {
-                list.Add(new ProcessInfo(p.Id, p.ProcessName, ToWorkingSetMb((ulong)p.WorkingSet64),
-                    null, p.MainModule?.FileName));
-                }
-                catch { /* access denied for some PIDs */ }
-                finally { p.Dispose(); }
-            }
-        }
-        catch (Exception ex) { _logger.LogWarning(ex, "Process enumeration failed."); }
-        return Task.FromResult<IReadOnlyList<ProcessInfo>>(list);
-    }
+        => ProcessSampler.CollectAsync(ct);
 
     public Task<IReadOnlyList<DiskInfo>> CollectDisksAsync(CancellationToken ct = default)
     {
