@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Diagnostics;
 using SystemGuardian.Core.Abstractions;
 using SystemGuardian.Core.Models;
@@ -87,7 +88,7 @@ public sealed class WindowsPlatformAdapter : IPlatformAdapter, IDisposable
         // Process + startup counts.
         try
         {
-            var procCount = Query("SELECT * FROM Win32_Process").Count;
+            var procCount = Query("SELECT ProcessId FROM Win32_Process").Count;
             out_.Add(new MetricSample(MetricKind.ProcessCount, procCount, "count", MetricConfidence.Measured, now, "CIM:Win32_Process"));
         }
         catch (Exception ex) { _logger.LogWarning(ex, "Process count failed."); }
@@ -106,13 +107,13 @@ public sealed class WindowsPlatformAdapter : IPlatformAdapter, IDisposable
     {
         try
         {
-            if (!PerformanceCounterCategory.Exists("Processor Information"))
+            if (!PerformanceCounterCategory.Exists("Processor"))
                 return null;
-            using var pc = new PerformanceCounter("Processor Information", "% Processor Utility", "_Total");
+            using var pc = new PerformanceCounter("Processor", "% Processor Time", "_Total");
             pc.NextValue();
             await Task.Delay(500, ct).ConfigureAwait(false);
             var v = pc.NextValue();
-            return Math.Round(v, 1);
+            return Math.Round(Math.Clamp(v, 0, 100), 1);
         }
         catch (Exception ex)
         {
@@ -254,7 +255,7 @@ public sealed class WindowsPlatformAdapter : IPlatformAdapter, IDisposable
                 try
                 {
                 list.Add(new ProcessInfo(p.Id, p.ProcessName, ToWorkingSetMb((ulong)p.WorkingSet64),
-                    0, p.MainModule?.FileName));
+                    null, p.MainModule?.FileName));
                 }
                 catch { /* access denied for some PIDs */ }
                 finally { p.Dispose(); }
@@ -287,23 +288,26 @@ public sealed class WindowsPlatformAdapter : IPlatformAdapter, IDisposable
 
     public Task<BatteryInfo> CollectBatteryAsync(CancellationToken ct = default)
     {
-        try
-        {
-            var batt = Query("SELECT EstimatedChargeRemaining,CycleCount,BatteryStatus FROM Win32_Battery").FirstOrDefault();
-            if (batt is null)
-                return Task.FromResult(new BatteryInfo(MetricConfidence.Unsupported, null, null, null, null, false));
-
-            var pct = (uint?)batt.CimInstanceProperties["EstimatedChargeRemaining"]?.Value;
-            var cycles = (uint?)batt.CimInstanceProperties["CycleCount"]?.Value;
-            var onBattery = (uint?)batt.CimInstanceProperties["BatteryStatus"]?.Value is var bs && bs is 1 or 2;
-            return Task.FromResult(new BatteryInfo(MetricConfidence.Measured, (int?)pct, null, (int?)cycles, null, onBattery == true));
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "Battery query failed.");
+        ct.ThrowIfCancellationRequested();
+        if (!GetSystemPowerStatus(out var state))
             return Task.FromResult(new BatteryInfo(MetricConfidence.Unavailable, null, null, null, null, false));
-        }
+        if (state.BatteryFlag != 255 && (state.BatteryFlag & 128) != 0)
+            return Task.FromResult(new BatteryInfo(MetricConfidence.Unsupported, null, null, null, null, false));
+        if (state.BatteryLifePercent > 100 || state.ACLineStatus > 1 || state.BatteryFlag == 255)
+            return Task.FromResult(new BatteryInfo(MetricConfidence.Unavailable, null, null, null, null, false));
+        return Task.FromResult(new BatteryInfo(MetricConfidence.Measured, state.BatteryLifePercent, null, null, null, state.ACLineStatus == 0));
     }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct PowerStatus
+    {
+        internal byte ACLineStatus, BatteryFlag, BatteryLifePercent, SystemStatusFlag;
+        internal uint BatteryLifeTime, BatteryFullLifeTime;
+    }
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetSystemPowerStatus(out PowerStatus status);
 
     public Task<SecurityStatus> CollectSecurityAsync(CancellationToken ct = default)
     {

@@ -38,7 +38,8 @@ public partial class RecommendationsViewModel : ObservableObject
     [RelayCommand]
     private void Approve(Recommendation? rec)
     {
-        if (rec is null || rec.ProposedAction is null) return;
+        if (rec is null) return;
+        if (rec.ProposedAction is null) { Status = rec.SafeAlternative ?? "Advisory recommendation; no operation is proposed."; return; }
         var verdict = _safety.Evaluate(rec.ProposedAction);
         rec.Status = OperationStatus.Deferred;
         Status = verdict.IsDenied

@@ -11,7 +11,7 @@ public sealed partial class MainWindow : Window
         InitializeComponent();
         Title = "System Guardian";
         Nav.SelectedItem = Nav.MenuItems[0];
-        ContentFrame.Navigate(typeof(DashboardPage));
+        if (ContentFrame.Content is null) ContentFrame.Navigate(typeof(DashboardPage));
     }
 
     private void Nav_SelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
@@ -26,7 +26,7 @@ public sealed partial class MainWindow : Window
             "Settings" => typeof(SettingsPage),
             _ => typeof(DashboardPage)
         };
-        ContentFrame.Navigate(page);
+        if (ContentFrame.CurrentSourcePageType != page) ContentFrame.Navigate(page);
     }
 
     private void ThemeButton_Click(object sender, RoutedEventArgs e) => Theme.Toggle(this);

@@ -30,3 +30,8 @@ Baseline 0e706d76: Core tests, static analysis, CodeQL and every C# build passed
 - Independent Windows integration tests for selection, no consent, changed/locked files, hard links and read-only files, forged/stale previews. No test deletes real user data.
 - One CI gate for manual preview builds; aligned preview version; README distinguishes shipped features from design intent.
 - Full autonomous optimizer, rollback, signed updates, interactive physical hardware and performance validation remain incomplete.
+
+## Runtime and recommendation hardening (pending fresh CI)
+- Smoke test now launches installed WinUI and checks a responsive main window; validates clean exit and preservation of local report on uninstall. Task removal is independent of SQLite and stops only its own registered running task.
+- CPU and RAM advice uses measured evidence, unknown process CPU is null, battery charge/AC status uses GetSystemPowerStatus. Startup inventory without impact is review-only; matching names alone cannot justify uninstallation. Add regression tests for pressure, unmeasured startup and same-size replacement after cleanup preview.
+- Remove misleading recovery/retention controls and duplicate startup navigation. Current preview still requires physical interactive and resource validation; no signing certificate.

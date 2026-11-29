@@ -28,7 +28,7 @@
                                 <TextBlock Text="{x:Bind RecommendationId}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                 <TextBlock Text="{x:Bind SystemRestorePointCreated.ToString()}" />
                             </StackPanel>
-                            <Button Content="Undo" Command="{Binding ElementName=Root, Path=DataContext.UndoCommand}" CommandParameter="{x:Bind}" Margin="16,0,0,0" />
+                            <Button Content="Undo unavailable in preview" IsEnabled="False" Margin="16,0,0,0" />
                         </StackPanel>
                     </Border>
                 </DataTemplate>

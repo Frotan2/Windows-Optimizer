@@ -7,53 +7,47 @@ using SystemGuardian.Core.Platform.Windows;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
-var dataDir = Path.Combine(
-    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SystemGuardian");
-
-var services = new ServiceCollection();
-services.AddLogging(b => b.AddConsole().SetMinimumLevel(LogLevel.Information));
-services.AddSystemGuardianCore(dataDir);
-services.AddWindowsPlatform();
-await using var sp = services.BuildServiceProvider();
-await sp.GetRequiredService<IPersistenceStore>().InitializeAsync();
-
-var argv = args.ToList();
-var command = argv.FirstOrDefault() ?? "audit";
+var command = (args.FirstOrDefault() ?? "audit").ToLowerInvariant();
 
 try
 {
-switch (command.ToLowerInvariant())
-{
-    case "enable-audit":
-        ScheduledAudit.Enable();
-        break;
-    case "disable-audit":
-        ScheduledAudit.Disable();
-        break;
-    case "audit-status":
-        ScheduledAudit.Status();
-        break;
-    case "scheduled-audit":
-        await ScheduledAudit.RunAsync(sp.GetRequiredService<IPlatformAdapter>());
-        break;
-    case "audit":
-        await AuditAsync(sp);
-        break;
-    case "recommend":
-        await RecommendAsync(sp);
-        break;
-    case "cleanup-preview":
-        await CleanupPreviewAsync(sp);
-        break;
-    case "safety-policy":
-        ShowSafetyPolicy();
-        break;
-    default:
-        Console.WriteLine("Usage: guardian <audit|recommend|cleanup-preview|safety-policy|enable-audit|disable-audit|audit-status>");
-        Environment.ExitCode = 2;
-        break;
-}
+    // Task lifecycle must work even if the settings database is missing/corrupt.
+    switch (command)
+    {
+        case "enable-audit": ScheduledAudit.Enable(); return;
+        case "disable-audit": ScheduledAudit.Disable(); return;
+        case "audit-status": ScheduledAudit.Status(); return;
+        case "safety-policy": ShowSafetyPolicy(); return;
+        case "cleanup-preview":
+            var preview = new SafeTempCleaner().Preview();
+            Console.WriteLine($"{preview.Items.Count} eligible files; {preview.Items.Sum(f => f.SizeBytes) / 1048576.0:N2} MiB logical size.");
+            Console.WriteLine(preview.Limited ? "Preview was bounded. No files changed." : "No files changed. Use the app to select and confirm.");
+            return;
+    }
 
+    var dataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SystemGuardian");
+    var services = new ServiceCollection();
+    services.AddLogging(b => b.AddConsole().SetMinimumLevel(LogLevel.Warning));
+    services.AddSystemGuardianCore(dataDir);
+    services.AddWindowsPlatform();
+    await using var sp = services.BuildServiceProvider();
+    switch (command)
+    {
+        case "scheduled-audit":
+            await ScheduledAudit.RunAsync(sp.GetRequiredService<IPlatformAdapter>());
+            break;
+        case "audit":
+            await AuditAsync(sp);
+            break;
+        case "recommend":
+            await sp.GetRequiredService<IPersistenceStore>().InitializeAsync();
+            await RecommendAsync(sp);
+            break;
+        default:
+            Console.WriteLine("Usage: guardian <audit|recommend|cleanup-preview|safety-policy|enable-audit|disable-audit|audit-status>");
+            Environment.ExitCode = 2;
+            break;
+    }
 }
 catch (Exception ex)
 {
@@ -65,7 +59,7 @@ static async Task AuditAsync(IServiceProvider sp)
 {
     var hub = sp.GetRequiredService<MonitoringHub>();
     var snap = await hub.CollectAsync();
-    Console.WriteLine($"CPU={snap.Numeric(MetricKind.CpuUsagePercent)}% RAM={snap.Numeric(MetricKind.RamUsedPercent)}% " +
+    Console.WriteLine($"CPU={Format(snap.Numeric(MetricKind.CpuUsagePercent))} RAM={Format(snap.Numeric(MetricKind.RamUsedPercent))} " +
                       $"Processes={snap.Processes.Count} Startup={snap.StartupItems.Count} Apps={snap.InstalledApps.Count}");
     Console.WriteLine("Security status: open Windows Security for authoritative information; this preview does not certify protection.");
 }
@@ -83,13 +77,7 @@ static async Task RecommendAsync(IServiceProvider sp)
     if (recs.Count == 0) Console.WriteLine("No recommendations at this time.");
 }
 
-static async Task CleanupPreviewAsync(IServiceProvider sp)
-{
-    var platform = sp.GetRequiredService<IPlatformAdapter>();
-    var bytes = await platform.EstimateTempBytesAsync(TimeSpan.FromDays(14));
-    Console.WriteLine($"Eligible temporary files (>.tmp/.temp, >14d, writable): {bytes / 1_048_576.0:0.00} MB");
-    Console.WriteLine("Preview only. Use Windows Settings > System > Storage for cleanup.");
-}
+static string Format(double? value) => value.HasValue ? $"{value.Value:0.0}%" : "Unavailable";
 
 static void ShowSafetyPolicy()
 {

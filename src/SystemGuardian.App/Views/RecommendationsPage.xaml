@@ -32,6 +32,7 @@
                             <TextBlock Text="{x:Bind Description}" TextWrapping="Wrap" />
                             <TextBlock Text="{x:Bind Reason}" FontWeight="SemiBold" TextWrapping="Wrap" />
                             <TextBlock Text="{x:Bind ExpectedBenefit}" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            <TextBlock Text="{x:Bind SafeAlternative}" TextWrapping="Wrap" />
                             <Button Content="Review safety" Command="{Binding ElementName=Root, Path=DataContext.ApproveCommand}" CommandParameter="{x:Bind}" />
                         </StackPanel>
                     </Border>

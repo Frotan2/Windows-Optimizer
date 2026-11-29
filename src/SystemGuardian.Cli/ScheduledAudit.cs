@@ -98,6 +98,7 @@ internal static class ScheduledAudit
         if (task is null) { Console.WriteLine("Scheduled audit is off."); return; }
         if (!IsOwned(task)) throw new InvalidOperationException("A conflicting task exists. It was not modified.");
         task.Enabled = false;
+        if (task.State == TaskState.Running) task.Stop();
         ts.RootFolder.DeleteTask(Name);
         if (ts.GetTask(Name) is not null) throw new InvalidOperationException("Scheduled audit removal could not be verified.");
         Console.WriteLine("Scheduled audit disabled and removed. Previous local report retained.");
@@ -111,10 +112,16 @@ internal static class ScheduledAudit
         Console.WriteLine(task?.Enabled == true ? "Scheduled audit: ON (idle, AC power, signed in)." : "Scheduled audit: OFF.");
         if (File.Exists(ReportPath))
         {
-            using var doc = JsonDocument.Parse(File.ReadAllText(ReportPath));
-            var r = doc.RootElement;
-            Console.WriteLine("Last local audit: " + r.GetProperty("timestamp").GetString());
-            Console.WriteLine("CPU: " + r.GetProperty("cpuPercent") + "% | RAM: " + r.GetProperty("ramPercent") + "%");
+            try
+            {
+                using var doc = JsonDocument.Parse(File.ReadAllText(ReportPath));
+                var r = doc.RootElement;
+                string Percent(string key) => r.TryGetProperty(key, out var value) && value.ValueKind == JsonValueKind.Number
+                    ? value.GetDouble().ToString("0.0") + "%" : "Unavailable";
+                Console.WriteLine("Last local audit: " + r.GetProperty("timestamp").GetString());
+                Console.WriteLine("CPU: " + Percent("cpuPercent") + " | RAM: " + Percent("ramPercent"));
+            }
+            catch { Console.WriteLine("Last local report is unavailable or unreadable."); }
         }
     }
 

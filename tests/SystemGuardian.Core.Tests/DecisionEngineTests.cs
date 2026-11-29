@@ -82,4 +82,27 @@ public class DecisionEngineTests
         var recs = await Engine().AnalyzeAsync(snap, new ProtectionList());
         Assert.Contains(recs, r => r.Category == RecommendationCategory.Battery);
     }
+    [Fact]
+    public async Task Measured_pressure_is_advisory_and_unknown_values_do_not_trigger_it()
+    {
+        var snap = TestData.Snapshot(metrics: new[] { TestData.Measured(MetricKind.RamUsedPercent, 92, "%") },
+            disks: new[] { new DiskInfo("C:", 100L * 1073741824, 5L * 1073741824, null, null, true) });
+        var recs = await Engine().AnalyzeAsync(snap, new ProtectionList());
+        Assert.Contains(recs, r => r.Category == RecommendationCategory.Performance && r.ProposedAction is null);
+        Assert.Contains(recs, r => r.Category == RecommendationCategory.Storage && r.ProposedAction is null);
+        var unknown = TestData.Snapshot(metrics: new[] { MetricSample.Unavailable(MetricKind.RamUsedPercent, "fixture") });
+        Assert.DoesNotContain(await Engine().AnalyzeAsync(unknown, new ProtectionList()), r => r.Category == RecommendationCategory.Performance);
+    }
+
+    [Fact]
+    public async Task Unknown_startup_impact_is_review_only_and_protected_entries_are_omitted()
+    {
+        var snap = TestData.Snapshot(startup: new[] {
+            new StartupItem("Sample", "sample.exe", "HKCU", "user", "Unspecified", true),
+            new StartupItem("WinDefend", "defender.exe", "HKCU", "user", "Unspecified", true) });
+        var rec = Assert.Single((await Engine().AnalyzeAsync(snap, new ProtectionList())).Where(r => r.Category == RecommendationCategory.Startup));
+        Assert.Null(rec.ProposedAction);
+        Assert.Contains("Sample", rec.Evidence);
+        Assert.DoesNotContain("WinDefend", rec.Evidence);
+    }
 }

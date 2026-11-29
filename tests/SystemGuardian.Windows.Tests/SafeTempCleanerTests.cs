@@ -68,6 +68,22 @@ public sealed class SafeTempCleanerTests : IDisposable
     }
 
     [Fact]
+    public void Replaced_file_with_same_size_and_timestamp_is_not_deleted()
+    {
+        var path = Make("replaced.tmp");
+        var cleaner = new SafeTempCleaner(_root);
+        var preview = cleaner.Preview();
+        var old = File.GetLastWriteTimeUtc(path);
+        File.Move(path, Path.Combine(_root, "original.txt"));
+        File.WriteAllText(path, "fixture data only");
+        File.SetLastWriteTimeUtc(path, old);
+        var result = cleaner.DeleteSelected(preview, preview.Items, true);
+        Assert.Equal(0, result.Deleted);
+        Assert.Equal(1, result.Skipped);
+        Assert.True(File.Exists(path));
+    }
+
+    [Fact]
     public void Newly_locked_file_is_not_deleted()
     {
         var path = Make("locked.tmp");

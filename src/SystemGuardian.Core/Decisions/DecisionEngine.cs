@@ -63,6 +63,8 @@ public sealed class DecisionEngine : IDecisionEngine
         new StartupImpactRule(),
         new RedundantAppRule(),
         new StorageWasteRule(),
+        new MemoryPressureRule(),
+        new StartupReviewRule(),
         new ResourceHogRule(),
         new BatteryRule()
     };

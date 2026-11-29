@@ -12,6 +12,33 @@ try {
     $cli = Join-Path $dest 'cli\guardian.exe'
     $app = Join-Path $dest 'app\SystemGuardian.exe'
     if (-not (Test-Path $app) -or -not (Test-Path $cli)) { throw 'Missing installed application files.' }
+    # Verify the installed WinUI process creates a responsive main window.
+    $started = Get-Date
+    $ui = Start-Process -FilePath $app -WorkingDirectory (Split-Path $app) -PassThru
+    try {
+        $deadline = (Get-Date).AddSeconds(35)
+        $ready = $false
+        do {
+            Start-Sleep -Milliseconds 500
+            $ui.Refresh()
+            if ($ui.HasExited) { throw "Installed UI exited with code $($ui.ExitCode)." }
+            if ($ui.MainWindowHandle -ne [IntPtr]::Zero -and $ui.Responding) { $ready = $true; break }
+        } while ((Get-Date) -lt $deadline)
+        if (-not $ready) { throw 'Installed UI did not expose a responsive main window.' }
+        Write-Host "Installed WinUI main window verified: $($ui.MainWindowTitle)"
+    } catch {
+        Get-WinEvent -FilterHashtable @{ LogName='Application'; StartTime=$started } -ErrorAction SilentlyContinue |
+            Where-Object { $_.Message -match 'SystemGuardian|Microsoft.UI.Xaml|WindowsAppRuntime' } |
+            Select-Object -First 6 TimeCreated,Id,Message | Format-List | Out-String | Write-Host
+        throw
+    } finally {
+        $ui.Refresh()
+        if (-not $ui.HasExited) {
+            [void]$ui.CloseMainWindow()
+            if (-not $ui.WaitForExit(10000)) { $ui.Kill(); $ui.WaitForExit(); throw 'Installed UI did not close cleanly.' }
+        }
+        $ui.Dispose()
+    }
     & $cli audit
     if ($LASTEXITCODE -ne 0) { throw 'Installed CLI audit failed.' }
     & $cli recommend
@@ -28,11 +55,17 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Task removal failed.' }
     & $cli enable-audit
     if ($LASTEXITCODE -ne 0) { throw 'Task re-registration failed.' }
+    $report = Join-Path $env:LOCALAPPDATA 'SystemGuardian\scheduled-audit.json'
+    if (-not (Test-Path -LiteralPath $report)) { throw 'Scheduled audit report missing.' }
+    $reportHash = (Get-FileHash -LiteralPath $report).Hash
 } finally {
     $uninstaller = Join-Path $dest 'unins000.exe'
     if (-not (Test-Path $uninstaller)) { throw 'Missing uninstaller.' }
     Run-Checked $uninstaller @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART')
     if (Test-Path (Join-Path $dest 'app\SystemGuardian.exe')) { throw 'Application remained after uninstall.' }
+    if ($reportHash -and ((Get-FileHash -LiteralPath $report -ErrorAction Stop).Hash -ne $reportHash)) {
+        throw 'Uninstall altered the local audit report.'
+    }
     $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
     if (Get-ScheduledTask -TaskName "SystemGuardian-Audit-$sid" -ErrorAction SilentlyContinue) { throw 'Audit task remained after uninstall.' }
 }

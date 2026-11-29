@@ -45,7 +45,7 @@ public sealed record ProcessInfo(
     int Id,
     string Name,
     long WorkingSetMB,
-    double CpuPercent,
+    double? CpuPercent,
     string? ExecutablePath);
 
 /// <summary>A logical disk snapshot.</summary>

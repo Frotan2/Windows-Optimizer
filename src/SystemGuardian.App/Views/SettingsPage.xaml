@@ -10,13 +10,8 @@
         <StackPanel Padding="24" Spacing="14" MaxWidth="720">
             <TextBlock Text="Settings" Style="{StaticResource TitleTextBlockStyle}" />
 
-            <controls:ToggleSwitch Header="Background agent (not available in preview)" IsEnabled="False" IsOn="{x:Bind ViewModel.BackgroundAgentEnabled, Mode=TwoWay}" />
-            <controls:ToggleSwitch Header="Local telemetry (not available in preview)" IsEnabled="False" IsOn="{x:Bind ViewModel.TelemetryEnabled, Mode=TwoWay}" />
-
-            <StackPanel Orientation="Horizontal" Spacing="12">
-                <NumberBox Header="Temp retention (days)" Value="{x:Bind ViewModel.TempRetentionDays, Mode=TwoWay}" Minimum="1" Maximum="90" Width="200" />
-                <ComboBox Header="Preferred profile (advisory only)" ItemsSource="{x:Bind ViewModel.Profiles}" SelectedItem="{x:Bind ViewModel.ActiveProfile, Mode=TwoWay}" Width="260" />
-            </StackPanel>
+            <TextBlock Text="Manage optional scheduled audits from Overview. Cleanup uses a fixed minimum age of 14 days. Profiles are preferences only; no power settings are changed." TextWrapping="Wrap" />
+            <ComboBox Header="Preferred profile (advisory only)" ItemsSource="{x:Bind ViewModel.Profiles}" SelectedItem="{x:Bind ViewModel.ActiveProfile, Mode=TwoWay}" Width="260" />
 
             <TextBlock Text="Protected applications (recommendation preferences)" Style="{StaticResource SubtitleTextBlockStyle}" />
             <ListView ItemsSource="{x:Bind ViewModel.ProtectedApps, Mode=OneWay}" MinHeight="80">
