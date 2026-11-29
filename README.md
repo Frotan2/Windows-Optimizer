@@ -3,6 +3,8 @@
 **Unsigned experimental preview, not a stable release.** Supported target: x64 Windows; exact OS, hardware, and interactive UI compatibility remain to be verified on the owner's machine. Install only after the exact commit has passing CI, initially in an isolated Windows environment. Do not bypass Windows security warnings.
 
 ## Available features
+- Memory diagnosis: native physical availability, commit, cache and kernel pools, grouped process private allocation and non-additive working sets.
+- Bounded read-only disk and project metadata scanner; folder/file logical sizes, project markers and observed dates. No project removal or automatic app termination. Partial coverage and unknown values explicitly labeled.
 - One-step Smart review, measured resource and bounded maintenance findings, recovery reminders, searchable observed application inventory and local audit history table. No irreversible action without individual file approval.
 The canonical desktop now uses native WPF; previous WinUI source is retained for investigation and not packaged.
 - Local CPU/RAM/disk/battery readings, on-demand process CPU delta and optional NVIDIA GPU/VRAM/temperature query with unavailable values distinguished; inventory of observed startup entries and large process working sets.

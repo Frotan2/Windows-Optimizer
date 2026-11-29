@@ -85,3 +85,6 @@ Baseline 0e706d76: Core tests, static analysis, CodeQL and every C# build passed
 
 ## Deferred safety closure
 - Guard now refreshes actual CPU/RAM, AC/idle and owned-task status immediately before the operation and before each file; guard failure stops all remaining files in the batch. Disable removes the owned task before cancelling approval; no unowned task is modified. Receipt includes unmatched approved entries. Added expiry and interrupted-claim regression tests. Final head still requires exact CI and CodeQL; no production hardware validation or broad autonomous optimization claim.
+
+## 0.6.0 intelligence increment (pending CI)
+Native memory attribution and bounded disk/project scan, WPF tabs, CLI and fixture tests, installed smoke verification. No personal file mutation; old timestamps do not establish disuse. Memory is a snapshot, not a leak diagnosis. Logical sizes are not exact occupied bytes. Existing scheduled audit retained. 0.5.2 main public release remains available.
