@@ -1,6 +1,8 @@
 using System.IO.Pipes;
+using System.Runtime.InteropServices;
 using System.Security.AccessControl;
 using System.Security.Principal;
+using Microsoft.Win32.SafeHandles;
 using SystemGuardian.Core.Models;
 using SystemGuardian.Core.Safety;
 using Microsoft.Extensions.Logging;
@@ -97,7 +99,8 @@ public sealed class BrokerService : IAsyncDisposable
             new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null),
             PipeAccessRights.FullControl, AccessControlType.Allow));
         return NamedPipeServerStreamAcl.Create(
-            _pipeName, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous, security);
+            _pipeName, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous,
+            inBufferSize: 0, outBufferSize: 0, pipeSecurity: security);
     }
 
     private async Task HandleConnectionAsync(NamedPipeServerStream pipe, CancellationToken ct)
@@ -129,10 +132,16 @@ public sealed class BrokerService : IAsyncDisposable
 
             // Caller identity first: the HMAC proves the message came from a holder
             // of the key, not *who* is asking. Reject before any request processing.
-            var identity = _identity.Validate(pipe.GetClientProcessId());
+            if (!TryGetClientProcessId(pipe, out var clientId, out var pidError))
+            {
+                _logger.LogWarning("Could not determine broker client process id: {Error}", pidError);
+                await WriteResponseAsync(pipe, BrokerResponse.Fail("Caller not authorized."), token).ConfigureAwait(false);
+                return;
+            }
+            var identity = _identity.Validate(clientId);
             if (!identity.Allowed)
             {
-                _logger.LogWarning("Rejected broker connection from pid {Pid}: {Detail}", pipe.GetClientProcessId(), identity.Detail);
+                _logger.LogWarning("Rejected broker connection from pid {Pid}: {Detail}", clientId, identity.Detail);
                 await WriteResponseAsync(pipe, BrokerResponse.Fail("Caller not authorized."), token).ConfigureAwait(false);
                 return;
             }
@@ -145,6 +154,30 @@ public sealed class BrokerService : IAsyncDisposable
         catch (IOException ex) { _logger.LogWarning(ex, "Broker connection I/O failed."); }
         catch (Exception ex) { _logger.LogWarning(ex, "Connection handling failed."); }
     }
+
+    private static bool TryGetClientProcessId(NamedPipeServerStream pipe, out int processId, out string error)
+    {
+        processId = 0;
+        error = string.Empty;
+        try
+        {
+            if (!GetNamedPipeClientProcessId(pipe.SafePipeHandle, out var pid))
+            {
+                error = $"GetNamedPipeClientProcessId failed (Win32 {Marshal.GetLastWin32Error()}).";
+                return false;
+            }
+            processId = unchecked((int)pid);
+            return processId > 0;
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+            return false;
+        }
+    }
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool GetNamedPipeClientProcessId(SafePipeHandle pipeHandle, out uint clientProcessId);
 
     private static async Task WriteResponseAsync(NamedPipeServerStream pipe, BrokerResponse response, CancellationToken token)
     {
