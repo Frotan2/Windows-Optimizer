@@ -31,6 +31,7 @@ public sealed class PowerPlanExecutor : IOperationExecutor
         var actual = _plans.Current();
         if (actual != target)
             throw new InvalidOperationException($"Power plan switch did not verify: expected {target}, active is {actual}.");
+        return Task.CompletedTask;
     }
 
     public Task InvertAsync(OperationPlan plan, IReadOnlyDictionary<string, string?> beforeState, CancellationToken cancellationToken = default)
@@ -42,6 +43,7 @@ public sealed class PowerPlanExecutor : IOperationExecutor
         var actual = _plans.Current();
         if (actual != previous)
             throw new InvalidOperationException($"Power plan restore did not verify: expected {previous}, active is {actual}.");
+        return Task.CompletedTask;
     }
 
     public Task<bool> IsAppliedAsync(OperationPlan plan, IReadOnlyDictionary<string, string?> before, IReadOnlyDictionary<string, string?> current, CancellationToken cancellationToken = default)
