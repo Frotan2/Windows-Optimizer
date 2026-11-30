@@ -58,21 +58,25 @@ public sealed class RecoveryEngine : IRecoveryEngine
     public async Task<OperationResult> UndoAsync(RollbackRecord record, CancellationToken cancellationToken = default)
     {
         if (record is null) throw new ArgumentNullException(nameof(record));
-        try
-        {
-            // The actual reversal is performed by the privilege broker using the
-            // inverse operation key. Here we record intent and delegate execution.
-            _logger.LogInformation("Undo requested for rollback {Id} ({Key}).", record.Id, record.OperationKey);
-            record.Applied = true;
-            record.AppliedAt = DateTimeOffset.UtcNow;
-            await _store.SaveRollbackAsync(record, cancellationToken).ConfigureAwait(false);
-            return OperationResult.Ok($"Rollback {record.Id} applied.");
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Undo failed for rollback {Id}.", record.Id);
-            return OperationResult.Fail(ex.Message);
-        }
+        // Honesty over false completion: this build does not implement verified inverse
+        // operations (see README/IMPLEMENTATION_STATUS — general rollback and verified
+        // inverse operations remain incomplete). We therefore do NOT reverse system state
+        // and we do NOT mark the record as reversibly Applied. We record that an undo was
+        // requested (for audit) and point the operator to the durable OS restore point
+        // captured at registration (if any) plus manual recovery.
+        record.UndoRequestedAt = DateTimeOffset.UtcNow;
+        await _store.SaveRollbackAsync(record, cancellationToken).ConfigureAwait(false);
+
+        var restorePoint = record.SystemRestorePointCreated && record.SystemRestorePointId is not null
+            ? $" The OS restore point '{record.SystemRestorePointId}' captured at registration remains available for recovery."
+            : " No OS restore point was created at registration; manual recovery steps may be required.";
+
+        _logger.LogWarning(
+            "Undo requested for rollback {Id} ({Key}); automatic reversal is not implemented in this build.{RestorePoint}",
+            record.Id, record.OperationKey, restorePoint);
+
+        return OperationResult.Ok(
+            $"Recovery request recorded. Automatic reversal is not available in this build.{restorePoint}");
     }
 
     public Task<IReadOnlyList<RollbackRecord>> GetRollbacksAsync(CancellationToken cancellationToken = default) =>
