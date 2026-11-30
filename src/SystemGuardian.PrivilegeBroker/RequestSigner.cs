@@ -14,9 +14,15 @@ public sealed class RequestSigner
     private static readonly byte[] Scope = Encoding.UTF8.GetBytes("SystemGuardian-Broker-v1");
     private readonly byte[] _key;
 
-    public RequestSigner()
+    /// <param name="ephemeral">
+    /// When true, uses a random in-memory key instead of the persisted
+    /// machine-scoped DPAPI key. Tests use this to simulate a *different*
+    /// holder of signing material (two default instances would load the same
+    /// persisted key and verify each other's signatures).
+    /// </param>
+    public RequestSigner(bool ephemeral = false)
     {
-        _key = LoadOrCreateKey();
+        _key = ephemeral ? RandomNumberGenerator.GetBytes(32) : LoadOrCreateKey();
     }
 
     public string Sign(string payload)

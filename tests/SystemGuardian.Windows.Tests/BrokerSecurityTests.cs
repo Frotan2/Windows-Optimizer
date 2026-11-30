@@ -101,7 +101,7 @@ public sealed class BrokerSecurityTests
     public async Task Signature_from_a_different_key_is_rejected()
     {
         var serviceSigner = new RequestSigner();
-        var attacker = new RequestSigner();
+        var attacker = new RequestSigner(ephemeral: true); // never the persisted machine key
         await using var service = NewService(serviceSigner);
         var forged = Signed(attacker, StartupPlan()); // signed by the wrong key
         var response = await service.ValidateAndExecuteAsync(forged, CancellationToken.None);
@@ -217,19 +217,49 @@ public sealed class BrokerSecurityTests
     [Fact]
     public void Identity_validator_rejects_a_foreign_installation_root()
     {
+        // Validate a real *other* process (a short-lived child), so the
+        // "broker itself" guard does not preempt the path check being tested.
         var validator = new WindowsCallerIdentityValidator(approvedRoot: @"C:\definitely-not-installed-here");
-        var self = validator.Validate(Environment.ProcessId);
-        Assert.False(self.Allowed);
-        Assert.Contains("outside the installation directory", self.Detail);
+        using var probe = StartProbeProcess();
+        try
+        {
+            var result = validator.Validate(probe.Id);
+            Assert.False(result.Allowed);
+            Assert.Contains("outside the installation directory", result.Detail);
+        }
+        finally { TryKill(probe); }
     }
 
     [Fact]
     public void Identity_validator_rejects_a_foreign_session()
     {
         var validator = new WindowsCallerIdentityValidator(expectedSessionId: int.MaxValue - 1);
-        var self = validator.Validate(Environment.ProcessId);
-        Assert.False(self.Allowed);
-        Assert.Contains("session", self.Detail);
+        using var probe = StartProbeProcess();
+        try
+        {
+            var result = validator.Validate(probe.Id);
+            Assert.False(result.Allowed);
+            Assert.Contains("session", result.Detail);
+        }
+        finally { TryKill(probe); }
+    }
+
+    private static void TryKill(System.Diagnostics.Process p)
+    {
+        try { if (!p.HasExited) p.Kill(entireProcessTree: true); } catch { /* best effort */ }
+    }
+
+    /// <summary>Child process in this session used as an identity-check target.</summary>
+    private static System.Diagnostics.Process StartProbeProcess()
+    {
+        var psi = new System.Diagnostics.ProcessStartInfo("cmd.exe", "/c timeout /t 60 >nul")
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true
+        };
+        var p = System.Diagnostics.Process.Start(psi)
+            ?? throw new InvalidOperationException("Could not start probe process.");
+        return p;
     }
 
     // ---------- pipe end-to-end ----------
