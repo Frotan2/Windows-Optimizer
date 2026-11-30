@@ -83,8 +83,19 @@ try
             await sp.GetRequiredService<IPersistenceStore>().InitializeAsync();
             await RecommendAsync(sp);
             break;
+        case "recovery-list":
+            await sp.GetRequiredService<IPersistenceStore>().InitializeAsync();
+            await RecoveryListAsync(sp);
+            break;
+        case "recovery-undo":
+            await sp.GetRequiredService<IPersistenceStore>().InitializeAsync();
+            await RecoveryUndoAsync(sp, args.Skip(1).FirstOrDefault() ?? string.Empty);
+            break;
+        case "recovery-verify":
+            await RecoveryVerifyAsync(sp);
+            break;
         default:
-            Console.WriteLine("Usage: guardian <audit|recommend|cleanup-preview|safety-policy|enable-audit|disable-audit|audit-status>");
+            Console.WriteLine("Usage: guardian <audit|recommend|cleanup-preview|safety-policy|enable-audit|disable-audit|audit-status|recovery-list|recovery-undo <id>|recovery-verify>");
             Environment.ExitCode = 2;
             break;
     }
@@ -115,6 +126,61 @@ static async Task RecommendAsync(IServiceProvider sp)
     foreach (var r in recs)
         Console.WriteLine($"[{r.Risk}/{r.Confidence}] {r.Title} — {r.Reason}");
     if (recs.Count == 0) Console.WriteLine("No recommendations at this time.");
+}
+
+static async Task RecoveryListAsync(IServiceProvider sp)
+{
+    var store = sp.GetRequiredService<IPersistenceStore>();
+    var records = await store.GetRollbacksAsync();
+    foreach (var r in records.OrderByDescending(r => r.CreatedAt))
+        Console.WriteLine($"{r.ShortId}  {r.OperationKey}  {r.State}  created={r.CreatedAt:yyyy-MM-dd HH:mm} UTC" +
+                          (r.Applied ? $" applied={r.AppliedAt:yyyy-MM-dd HH:mm}" : "") +
+                          (r.SystemRestorePointCreated && r.SystemRestorePointId is not null ? $" restorePoint={r.SystemRestorePointId}" : "") +
+                          (r.StateDetail is not null ? $" detail={r.StateDetail}" : ""));
+    if (records.Count == 0) Console.WriteLine("No recovery records.");
+}
+
+static async Task RecoveryUndoAsync(IServiceProvider sp, string idArg)
+{
+    if (string.IsNullOrWhiteSpace(idArg))
+    {
+        Console.Error.WriteLine("Usage: guardian recovery-undo <id>");
+        Environment.ExitCode = 2;
+        return;
+    }
+    var store = sp.GetRequiredService<IPersistenceStore>();
+    var records = await store.GetRollbacksAsync();
+    var matches = records.Where(r =>
+        r.Id.StartsWith(idArg, StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(r.ShortId, idArg, StringComparison.OrdinalIgnoreCase)).ToList();
+    if (matches.Count == 0)
+    {
+        Console.Error.WriteLine($"No recovery record matches '{idArg}'.");
+        Environment.ExitCode = 1;
+        return;
+    }
+    if (matches.Count > 1)
+    {
+        Console.Error.WriteLine($"Id '{idArg}' is ambiguous; use more characters. Candidates: {string.Join(", ", matches.Select(m => m.ShortId))}.");
+        Environment.ExitCode = 1;
+        return;
+    }
+    var result = await sp.GetRequiredService<IRecoveryEngine>().UndoAsync(matches[0]);
+    Console.WriteLine(result.Success ? $"OK: {result.Message}" : $"FAILED: {result.Message}");
+    if (!result.Success) Environment.ExitCode = 1;
+}
+
+static async Task RecoveryVerifyAsync(IServiceProvider sp)
+{
+    var journal = sp.GetRequiredService<SystemGuardian.Core.Recovery.TransactionJournal>();
+    var broken = await journal.VerifyChainAsync();
+    if (broken is null)
+    {
+        Console.WriteLine("Transaction journal chain intact.");
+        return;
+    }
+    Console.WriteLine($"Transaction journal chain BROKEN at sequence {broken.Sequence} ({broken.TxId} {broken.Event}).");
+    Environment.ExitCode = 1;
 }
 
 static string Format(double? value) => value.HasValue ? $"{value.Value:0.0}%" : "Unavailable";

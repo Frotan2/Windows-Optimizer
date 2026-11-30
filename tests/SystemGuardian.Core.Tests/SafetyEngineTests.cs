@@ -108,6 +108,40 @@ public class SafetyEngineTests
     }
 
     [Fact]
+    public void Semicolon_list_containing_protected_process_is_denied()
+    {
+        var v = Engine().Evaluate(Plan("DisableStartupItem", RiskLevel.Low, PrivilegeRequirement.StandardUser,
+            new() { ["names"] = "Foo;MsMpEng" }));
+        Assert.Equal(SafetyDecision.Denied, v.Decision);
+        Assert.Contains(v.Reasons, r => r.Contains("MsMpEng", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public void Comma_list_containing_protected_service_is_denied()
+    {
+        var v = Engine().Evaluate(Plan("DisableStartupItem", RiskLevel.Low, PrivilegeRequirement.StandardUser,
+            new() { ["names"] = "Foo,WinDefend" }));
+        Assert.Equal(SafetyDecision.Denied, v.Decision);
+    }
+
+    [Fact]
+    public void Built_in_microsoft_task_path_is_denied()
+    {
+        var v = Engine().Evaluate(Plan("DisableScheduledTask", RiskLevel.Low, PrivilegeRequirement.StandardUser,
+            new() { ["name"] = @"\Microsoft\Windows\WindowsUpdate\Scheduled Start" }));
+        Assert.Equal(SafetyDecision.Denied, v.Decision);
+    }
+
+    [Fact]
+    public void Semicolon_list_containing_user_protected_app_is_denied()
+    {
+        var protection = new ProtectionList { AppNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "SecretApp" } };
+        var v = Engine().Evaluate(Plan("DisableStartupItem", RiskLevel.Low, PrivilegeRequirement.StandardUser,
+            new() { ["names"] = "Safe;SecretApp" }), protection);
+        Assert.Equal(SafetyDecision.Denied, v.Decision);
+    }
+
+    [Fact]
     public void RiskClassifier_flags_protected_components_as_critical()
     {
         Assert.Equal(RiskLevel.Critical, RiskClassifier.Classify("StopService", true, true, "wuauserv"));

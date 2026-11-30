@@ -66,11 +66,13 @@ public static class SafetyPolicy
         ".git", ".ssh", ".gnupg", "Passwords", "Wallets", "BrowserProfiles"
     };
 
-    /// <summary>True if the name matches a protected service or process.</summary>
+    /// <summary>True if the name matches a protected service or process, or a built-in Windows task path.</summary>
     public static bool IsProtectedComponent(string? name)
     {
         if (string.IsNullOrWhiteSpace(name)) return false;
         var n = name.Trim();
+        // Built-in scheduled tasks live under \Microsoft\ and are never touched.
+        if (n.StartsWith(@"\Microsoft\", StringComparison.OrdinalIgnoreCase)) return true;
         return ProtectedServices.Contains(n)
             || ProtectedProcesses.Contains(n)
             || ProtectedProcesses.Contains(n.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? n : n + ".exe");

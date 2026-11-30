@@ -23,8 +23,27 @@ public sealed record RollbackRecord
 
     /// <summary>
     /// When an undo was requested. Set is explicit and distinct from <see cref="Applied"/>:
-    /// this build does not implement verified inverse operations, so requesting an undo
-    /// records intent for audit but does not by itself reverse system state.
+    /// requesting an undo records intent for audit; whether state was actually
+    /// reversed is reported by <see cref="State"/> (Reverted only after read-back
+    /// verification) and <see cref="Applied"/>.
     /// </summary>
     public DateTimeOffset? UndoRequestedAt { get; set; }
+
+    /// <summary>Transaction lifecycle state. Registered (0) is the default for records written before this field existed.</summary>
+    public TransactionState State { get; set; } = TransactionState.Registered;
+
+    /// <summary>Observable state captured immediately before the change (executor-backed records only).</summary>
+    public IReadOnlyDictionary<string, string?>? BeforeState { get; set; }
+
+    /// <summary>Observable state captured after the change (verified records only).</summary>
+    public IReadOnlyDictionary<string, string?>? AfterState { get; set; }
+
+    /// <summary>Honest, operator-facing detail for Failed/Conflict/Irreversible states.</summary>
+    public string? StateDetail { get; set; }
+
+    /// <summary>When post-apply read-back verification passed.</summary>
+    public DateTimeOffset? VerifiedAt { get; set; }
+
+    /// <summary>Short display id (first 8 chars). Get-only: STJ serializes it but ignores it on deserialize.</summary>
+    public string ShortId => Id.Length > 8 ? Id[..8] : Id;
 }

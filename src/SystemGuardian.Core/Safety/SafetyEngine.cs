@@ -33,14 +33,26 @@ public sealed class SafetyEngine
             return Denied(plan, reasons);
         }
 
-        // 2) Protected system components referenced by any parameter.
+        // 2) Protected system components referenced by any parameter. Name-like
+        //    values are lists ("A;B,C") — split them so one protected token in a
+        //    list cannot slip through an exact-match check on the whole string.
         foreach (var (key, value) in plan.Parameters)
         {
-            if (key.Contains("name", StringComparison.OrdinalIgnoreCase)
-                && SafetyPolicy.IsProtectedComponent(value))
+            if (key.Contains("name", StringComparison.OrdinalIgnoreCase))
             {
-                reasons.Add($"Target '{value}' is a protected system component and cannot be modified.");
-                return Denied(plan, reasons);
+                foreach (var token in SplitNameList(value))
+                {
+                    if (SafetyPolicy.IsProtectedComponent(token))
+                    {
+                        reasons.Add($"Target '{token}' is a protected system component and cannot be modified.");
+                        return Denied(plan, reasons);
+                    }
+                    if (protection is not null && protection.IsProtected(token))
+                    {
+                        reasons.Add($"Target '{token}' is on the user's protected list.");
+                        return Denied(plan, reasons);
+                    }
+                }
             }
 
             if (key.Contains("registry", StringComparison.OrdinalIgnoreCase)
@@ -58,11 +70,12 @@ public sealed class SafetyEngine
             }
         }
 
-        // 3) User protection lists (explicitly protected apps/processes/services/folders).
+        // 3) User protection lists for non-name parameters (whole values).
         if (protection is not null)
         {
-            foreach (var (_, value) in plan.Parameters)
+            foreach (var (key, value) in plan.Parameters)
             {
+                if (key.Contains("name", StringComparison.OrdinalIgnoreCase)) continue; // already token-checked above
                 if (protection.IsProtected(value))
                 {
                     reasons.Add($"Target '{value}' is on the user's protected list.");
@@ -132,4 +145,8 @@ public sealed class SafetyEngine
         _logger.LogWarning("Operation {Key} denied by safety engine: {Reasons}", plan.OperationKey, string.Join("; ", reasons));
         return new SafetyVerdict(SafetyDecision.Denied, RiskLevel.Critical, reasons, false);
     }
+
+    /// <summary>Split a name-list parameter on ';' and ',' (trimmed, empty entries dropped).</summary>
+    private static IEnumerable<string> SplitNameList(string? value) =>
+        (value ?? string.Empty).Split(new[] { ';', ',' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 }

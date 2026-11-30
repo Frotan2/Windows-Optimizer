@@ -26,9 +26,12 @@
                             <StackPanel Spacing="2">
                                 <TextBlock Text="{x:Bind OperationKey}" Style="{StaticResource SubtitleTextBlockStyle}" />
                                 <TextBlock Text="{x:Bind RecommendationId}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                <TextBlock Text="{Binding State}" />
                                 <TextBlock Text="{x:Bind SystemRestorePointCreated.ToString()}" />
                             </StackPanel>
-                            <Button Content="Undo unavailable in preview" IsEnabled="False" Margin="16,0,0,0" />
+                            <Button Content="Undo" Margin="16,0,0,0"
+                                    Command="{Binding ElementName=Root, Path=DataContext.UndoCommand}"
+                                    CommandParameter="{x:Bind}" />
                         </StackPanel>
                     </Border>
                 </DataTemplate>

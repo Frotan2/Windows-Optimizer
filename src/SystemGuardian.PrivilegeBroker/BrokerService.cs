@@ -101,6 +101,15 @@ public sealed class BrokerService : IAsyncDisposable
         if (!_catalog.Contains(env.Plan.OperationKey))
             return BrokerResponse.Fail($"Operation '{env.Plan.OperationKey}' is not allowed.");
 
+        // 4b) Reversibility honesty: the catalog is the authority. A plan that
+        // claims a different reversibility than the catalog declares (e.g. an
+        // uninstall claimed "Automatic") is rejected before it can weaken the
+        // safety gate.
+        var declared = OperationCatalog.DeclaredReversibility(env.Plan.OperationKey);
+        if (env.Plan.Reversibility != declared)
+            return BrokerResponse.Fail(
+                $"Plan declares Reversibility.{env.Plan.Reversibility} but '{env.Plan.OperationKey}' is {declared}; request rejected.");
+
         // 5) Safety re-validation (defense in depth)
         var verdict = _safety.Evaluate(env.Plan);
         if (verdict.IsDenied)

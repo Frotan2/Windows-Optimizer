@@ -32,6 +32,20 @@ public sealed class OperationCatalog
 
     public bool Contains(string key) => _handlers.ContainsKey(key);
 
+    /// <summary>
+    /// The catalog's honest declaration of reversibility per operation key. The
+    /// broker enforces this against the caller-declared value: an operation with
+    /// no verified inverse (uninstall, restore point) is never claimed as
+    /// automatically reversible, and one that is (startup/throttle/task/power)
+    /// is never claimed otherwise.
+    /// </summary>
+    public static Reversibility DeclaredReversibility(string operationKey) => operationKey switch
+    {
+        "DisableStartupItem" or "ThrottleProcess" or "DisableScheduledTask" or "SetPowerPlan" => Reversibility.Automatic,
+        "UninstallApplication" or "CreateRestorePoint" => Reversibility.None,
+        _ => Reversibility.None
+    };
+
     public Task<OperationResult> ExecuteAsync(OperationPlan plan, CancellationToken ct) =>
         _handlers.TryGetValue(plan.OperationKey, out var h) ? h(plan, ct) : Task.FromResult(OperationResult.Fail($"Unknown operation '{plan.OperationKey}'."));
 
