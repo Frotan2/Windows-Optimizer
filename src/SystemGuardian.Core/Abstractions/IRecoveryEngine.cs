@@ -14,5 +14,12 @@ public interface IRecoveryEngine
     /// <summary>Undo a previously registered rollback.</summary>
     Task<OperationResult> UndoAsync(RollbackRecord record, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Safety-gated, journaled execution: refuses anything without a registered
+    /// verified inverse, captures before/after state, applies, verifies by
+    /// read-back, and auto-rolls-back when verification fails.
+    /// </summary>
+    Task<OperationResult> ExecuteJournaledAsync(OperationPlan plan, string? approvalId, bool confirmedByUser, CancellationToken cancellationToken = default);
+
     Task<IReadOnlyList<RollbackRecord>> GetRollbacksAsync(CancellationToken cancellationToken = default);
 }

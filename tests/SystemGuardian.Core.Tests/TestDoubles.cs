@@ -19,7 +19,13 @@ internal sealed class FakePersistenceStore : IPersistenceStore
     public Task SaveRecommendationAsync(Recommendation r, CancellationToken ct = default) { Recommendations.Add(r); return Task.CompletedTask; }
     public Task<IReadOnlyList<Recommendation>> GetActiveRecommendationsAsync(CancellationToken ct = default) =>
         Task.FromResult<IReadOnlyList<Recommendation>>(Recommendations);
-    public Task SaveRollbackAsync(RollbackRecord r, CancellationToken ct = default) { Rollbacks.Add(r); return Task.CompletedTask; }
+    public Task SaveRollbackAsync(RollbackRecord r, CancellationToken ct = default)
+    {
+        // Upsert by Id, mirroring SqliteStore's full-record upsert.
+        var i = Rollbacks.FindIndex(x => x.Id == r.Id);
+        if (i >= 0) Rollbacks[i] = r; else Rollbacks.Add(r);
+        return Task.CompletedTask;
+    }
     public Task<IReadOnlyList<RollbackRecord>> GetRollbacksAsync(CancellationToken ct = default) =>
         Task.FromResult<IReadOnlyList<RollbackRecord>>(Rollbacks);
     public Task<ProtectionList> GetProtectionListAsync(CancellationToken ct = default) => Task.FromResult(Settings.Protection);

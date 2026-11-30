@@ -31,7 +31,18 @@ public static class CoreModule
             sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<DecisionEngine>>()));
         services.AddSingleton<ProfileManager>();
         services.AddSingleton<IProfileManager>(sp => sp.GetRequiredService<ProfileManager>());
-        services.AddSingleton<RecoveryEngine>();
+        services.AddSingleton(sp => new TransactionJournal(
+            Path.Combine(dataDirectory, "transactions.jsonl"),
+            sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<TransactionJournal>>()));
+        services.AddSingleton<IOperationExecutorRegistry>(sp =>
+            new OperationExecutorRegistry(sp.GetServices<IOperationExecutor>()));
+        services.AddSingleton(sp => new RecoveryEngine(
+            sp.GetRequiredService<IPersistenceStore>(),
+            sp.GetRequiredService<IPlatformAdapter>(),
+            sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<RecoveryEngine>>(),
+            sp.GetRequiredService<TransactionJournal>(),
+            sp.GetRequiredService<IOperationExecutorRegistry>(),
+            sp.GetRequiredService<SafetyEngine>()));
         services.AddSingleton<IRecoveryEngine>(sp => sp.GetRequiredService<RecoveryEngine>());
         services.AddSingleton<MonitoringHub>();
         services.AddSingleton<PerformanceBudget>(PerformanceBudget.Default);

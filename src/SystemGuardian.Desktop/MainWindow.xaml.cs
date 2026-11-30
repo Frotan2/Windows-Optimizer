@@ -7,7 +7,10 @@ using System.Windows.Threading;
 using Microsoft.Extensions.Logging.Abstractions;
 using SystemGuardian.Core.Decisions;
 using SystemGuardian.Core.Models;
+using SystemGuardian.Core.Persistence;
 using SystemGuardian.Core.Platform.Windows;
+using SystemGuardian.Core.Recovery;
+using SystemGuardian.Core.Safety;
 
 namespace SystemGuardian.Desktop;
 
@@ -17,6 +20,8 @@ public partial class MainWindow : Window
     private readonly SafeTempCleaner _cleaner = new();
     private readonly PowerPlanManager _power = new();
     private readonly StartupManager _startup = new();
+    private readonly SqliteStore _store;
+    private readonly RecoveryEngine _recovery;
     private IReadOnlyList<AppInventoryItem> _apps = Array.Empty<AppInventoryItem>();
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(15) };
     private TempCleanupPreview? _preview;
@@ -29,7 +34,29 @@ public partial class MainWindow : Window
         InitializeComponent();
         DiskRoot.Text = Path.GetPathRoot(Environment.SystemDirectory) ?? Environment.SystemDirectory;
         Hardware.Text = $"{Environment.MachineName}  •  Windows {Environment.OSVersion.Version.Build}  •  {Environment.ProcessorCount} logical processors";
-        Loaded += async (_, _) => { await RefreshAsync(true); if (!_closed) _timer.Start(); };
+        _store = new SqliteStore(Path.Combine(DataDir, "guardian.db"), NullLogger<SqliteStore>.Instance);
+        _recovery = new RecoveryEngine(
+            _store,
+            _platform,
+            NullLogger<RecoveryEngine>.Instance,
+            new TransactionJournal(Path.Combine(DataDir, "transactions.jsonl"), NullLogger<TransactionJournal>.Instance),
+            new OperationExecutorRegistry(new IOperationExecutor[]
+            {
+                new StartupItemExecutor(),
+                new PowerPlanExecutor(),
+                new ProcessPriorityExecutor(),
+                new ScheduledTaskExecutor()
+            }),
+            new SafetyEngine(NullLogger<SafetyEngine>.Instance));
+        Loaded += async (_, _) =>
+        {
+            try { await _store.InitializeAsync(); }
+            catch (Exception ex) { Status.Text = "Recovery store unavailable: " + ex.Message; }
+            try { await LoadRecoveryAsync(); }
+            catch (Exception ex) { RecoveryStatus.Text = "Recovery records unavailable: " + ex.Message; }
+            await RefreshAsync(true);
+            if (!_closed) _timer.Start();
+        };
         _timer.Tick += async (_, _) => await RefreshAsync(false);
         Closing += (_, e) => { if (_busy) { e.Cancel = true; Status.Text = "An operation is in progress. Close after its result is displayed."; } };
         Closed += (_, _) => { _closed = true; _timer.Stop(); };
@@ -393,7 +420,18 @@ public partial class MainWindow : Window
         {
             if (tag is not ("balanced" or "high")) return;
             var before = _power.Status();
-            var target = tag == "high" ? PowerPlanManager.HighPerformance : PowerPlanManager.Balanced;
+            if (before.Previous.HasValue)
+            {
+                PowerStatus.Text = "Resolve the previous power change before applying another.";
+                return;
+            }
+            var records = await _recovery.GetRollbacksAsync();
+            var latestPower = records.Where(r => r.OperationKey == "SetPowerPlan").OrderByDescending(r => r.CreatedAt).FirstOrDefault();
+            if (latestPower is { State: TransactionState.Applied or TransactionState.Verified })
+            {
+                PowerStatus.Text = "Undo the previous power change first.";
+                return;
+            }
             if (tag == "high")
             {
                 var battery = await _platform.CollectBatteryAsync();
@@ -407,21 +445,41 @@ public partial class MainWindow : Window
                 if (battery.Confidence != MetricConfidence.Measured || battery.OnBattery)
                     throw new InvalidOperationException("AC power is no longer verified. No change made.");
             }
-            PowerStatus.Text = _power.Apply(target, before.Active, true);
+            var plan = new OperationPlan
+            {
+                OperationKey = "SetPowerPlan",
+                DisplayName = $"Switch power plan to {tag}",
+                Risk = RiskLevel.Low,
+                RequiredPrivilege = PrivilegeRequirement.StandardUser,
+                Reversibility = Reversibility.Automatic,
+                Parameters = new Dictionary<string, string> { ["plan"] = tag == "high" ? "high performance" : "balanced" }
+            };
+            var result = await _recovery.ExecuteJournaledAsync(plan, approvalId: null, confirmedByUser: true);
+            PowerStatus.Text = result.Message ?? (result.Success ? "Power plan applied." : "Power plan change failed.");
         }
         catch (Exception ex) { PowerStatus.Text = ex.Message; }
         finally { _busy = false; }
     }
 
-    private void PowerRestore_Click(object sender, RoutedEventArgs e)
+    private async void PowerRestore_Click(object sender, RoutedEventArgs e)
     {
         if (_busy) return;
+        _busy = true;
         try
         {
             if (MessageBox.Show(this, "Restore the previously saved power plan?", "Confirm restore", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+            var records = await _recovery.GetRollbacksAsync();
+            var latestPower = records.Where(r => r.OperationKey == "SetPowerPlan").OrderByDescending(r => r.CreatedAt).FirstOrDefault();
+            if (latestPower is not null)
+            {
+                var result = await _recovery.UndoAsync(latestPower);
+                PowerStatus.Text = result.Message ?? (result.Success ? "Power plan restored." : "Power plan restore failed.");
+                return;
+            }
             PowerStatus.Text = _power.Restore(true);
         }
         catch (Exception ex) { PowerStatus.Text = ex.Message; }
+        finally { _busy = false; }
     }
 
     private void StartupScan_Click(object sender, RoutedEventArgs e)
@@ -435,7 +493,7 @@ public partial class MainWindow : Window
         catch (Exception ex) { StartupStatus.Text = ex.Message; }
     }
 
-    private void StartupDisable_Click(object sender, RoutedEventArgs e)
+    private async void StartupDisable_Click(object sender, RoutedEventArgs e)
     {
         if (_busy || StartupEntries.SelectedItem is not StartupEntry entry) return;
         if (!entry.Eligible || entry.Saved) { StartupStatus.Text = "This entry is review-only or has a pending recovery record."; return; }
@@ -443,25 +501,90 @@ public partial class MainWindow : Window
         try
         {
             if (MessageBox.Show(this, $"Remove only this startup registration?\n{entry.Name}\n{entry.Command}\nThe app stays installed. Its original registration will be saved locally.", "Confirm startup change", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
-            StartupStatus.Text = _startup.Disable(entry, true);
+            var plan = new OperationPlan
+            {
+                OperationKey = "DisableStartupItem",
+                DisplayName = $"Disable startup {entry.Name}",
+                Risk = RiskLevel.Low,
+                RequiredPrivilege = PrivilegeRequirement.StandardUser,
+                Reversibility = Reversibility.Automatic,
+                Parameters = new Dictionary<string, string> { ["names"] = entry.Name }
+            };
+            var result = await _recovery.ExecuteJournaledAsync(plan, approvalId: null, confirmedByUser: true);
+            StartupStatus.Text = result.Message ?? (result.Success ? "Startup registration removed." : "Startup change failed.");
             StartupEntries.ItemsSource = _startup.List();
         }
         catch (Exception ex) { StartupStatus.Text = ex.Message; }
         finally { _busy = false; }
     }
 
-    private void StartupRestore_Click(object sender, RoutedEventArgs e)
+    private async void StartupRestore_Click(object sender, RoutedEventArgs e)
     {
-        if (_busy || StartupEntries.SelectedItem is not StartupEntry entry || !entry.Saved) return;
+        if (_busy || StartupEntries.SelectedItem is not StartupEntry entry) return;
         _busy = true;
         try
         {
-            if (MessageBox.Show(this, $"Restore the saved startup registration for {entry.Name}?", "Confirm restore", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
-            StartupStatus.Text = _startup.Restore(entry.Name, true);
+            var records = await _recovery.GetRollbacksAsync();
+            var record = records
+                .Where(r => r.OperationKey == "DisableStartupItem"
+                    && r.RestoreParameters.GetValueOrDefault("names", "")
+                        .Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                        .Contains(entry.Name, StringComparer.OrdinalIgnoreCase))
+                .OrderByDescending(r => r.CreatedAt)
+                .FirstOrDefault();
+            if (record is not null)
+            {
+                if (MessageBox.Show(this, $"Undo the recorded startup change for {entry.Name}?", "Confirm restore", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+                var result = await _recovery.UndoAsync(record);
+                StartupStatus.Text = result.Message ?? (result.Success ? "Startup registration restored." : "Startup restore failed.");
+            }
+            else if (entry.Saved)
+            {
+                if (MessageBox.Show(this, $"Restore the saved startup registration for {entry.Name}?", "Confirm restore", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+                StartupStatus.Text = _startup.Restore(entry.Name, true);
+            }
+            else
+            {
+                StartupStatus.Text = "No recovery record exists for this entry.";
+            }
             StartupEntries.ItemsSource = _startup.List();
         }
         catch (Exception ex) { StartupStatus.Text = ex.Message; }
         finally { _busy = false; }
+    }
+
+    private async void RecoveryRefresh_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy) return;
+        _busy = true;
+        try { await LoadRecoveryAsync(); }
+        catch (Exception ex) { RecoveryStatus.Text = "Recovery records unavailable: " + ex.Message; }
+        finally { _busy = false; }
+    }
+
+    private async void RecoveryUndo_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy) return;
+        if (RecoveryGrid.SelectedItem is not RollbackRecord record) { RecoveryStatus.Text = "Select a record first."; return; }
+        _busy = true;
+        try
+        {
+            if (MessageBox.Show(this, $"Undo {record.OperationKey} ({record.ShortId})?\nRecorded state: {record.State}", "Confirm undo", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+            var result = await _recovery.UndoAsync(record);
+            RecoveryStatus.Text = result.Message ?? (result.Success ? "Undo complete." : "Undo failed.");
+            await LoadRecoveryAsync();
+        }
+        catch (Exception ex) { RecoveryStatus.Text = ex.Message; }
+        finally { _busy = false; }
+    }
+
+    private async Task LoadRecoveryAsync()
+    {
+        var records = await _recovery.GetRollbacksAsync();
+        RecoveryGrid.ItemsSource = records.OrderByDescending(r => r.CreatedAt).ToList();
+        RecoveryStatus.Text = records.Count == 0
+            ? "No recovery records yet."
+            : $"{records.Count} record(s). Select one and undo only if you recognize the change.";
     }
 
     private void Settings_Click(object sender, RoutedEventArgs e)
