@@ -28,5 +28,8 @@ public enum TransactionState
     Failed,
 
     /// <summary>No verified inverse is available for this record in this build.</summary>
-    Irreversible
+    Irreversible,
+
+    /// <summary>The process was interrupted before the operation applied; recovery confirmed no system change.</summary>
+    Interrupted
 }

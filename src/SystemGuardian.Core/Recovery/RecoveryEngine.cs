@@ -21,6 +21,7 @@ public sealed class RecoveryEngine : IRecoveryEngine
     private readonly TransactionJournal? _journal;
     private readonly IOperationExecutorRegistry _executors;
     private readonly SafetyEngine _safety;
+    private readonly SemaphoreSlim _gate = new(1, 1); // serializes mutating operations (execute/undo/register/recover)
 
     /// <summary>Legacy constructor: no journal, no executors (undo takes the honest intent-only path).</summary>
     public RecoveryEngine(IPersistenceStore store, IPlatformAdapter platform, ILogger<RecoveryEngine> logger)
@@ -47,7 +48,13 @@ public sealed class RecoveryEngine : IRecoveryEngine
     public async Task<RollbackRecord> RegisterRollbackAsync(string recommendationId, OperationPlan plan, CancellationToken cancellationToken = default)
     {
         if (plan is null) throw new ArgumentNullException(nameof(plan));
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try { return await RegisterRollbackCoreAsync(recommendationId, plan, cancellationToken).ConfigureAwait(false); }
+        finally { _gate.Release(); }
+    }
 
+    private async Task<RollbackRecord> RegisterRollbackCoreAsync(string recommendationId, OperationPlan plan, CancellationToken cancellationToken)
+    {
         // Capture the observable before-state when a verified inverse exists for this key;
         // without it the record can only ever take the intent-only undo path.
         IReadOnlyDictionary<string, string?>? before = null;
@@ -76,7 +83,13 @@ public sealed class RecoveryEngine : IRecoveryEngine
     public async Task<OperationResult> ExecuteJournaledAsync(OperationPlan plan, string? approvalId, bool confirmedByUser, CancellationToken cancellationToken = default)
     {
         if (plan is null) throw new ArgumentNullException(nameof(plan));
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try { return await ExecuteJournaledCoreAsync(plan, approvalId, confirmedByUser, cancellationToken).ConfigureAwait(false); }
+        finally { _gate.Release(); }
+    }
 
+    private async Task<OperationResult> ExecuteJournaledCoreAsync(OperationPlan plan, string? approvalId, bool confirmedByUser, CancellationToken cancellationToken)
+    {
         // 1) Safety gate FIRST. Every refusal returns Fail with no rollback record created.
         var protection = await _store.GetProtectionListAsync(cancellationToken).ConfigureAwait(false);
         var verdict = _safety.Evaluate(plan, protection);
@@ -131,6 +144,16 @@ public sealed class RecoveryEngine : IRecoveryEngine
         await JournalAsync(record.Id, plan.OperationKey, "Applied", null, cancellationToken).ConfigureAwait(false);
 
         // 6) Verify by read-back; on mismatch auto-rollback and report honestly.
+        return await VerifyAfterApplyAsync(executor, plan, record, before, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Post-apply read-back verification shared by normal execution and
+    /// recovery-after-restart: success finalizes Verified; failure auto-rolls-back
+    /// and finalizes Failed with the honest reason.
+    /// </summary>
+    private async Task<OperationResult> VerifyAfterApplyAsync(IOperationExecutor executor, OperationPlan plan, RollbackRecord record, IReadOnlyDictionary<string, string?> before, CancellationToken cancellationToken)
+    {
         string verifyDetail;
         try
         {
@@ -174,6 +197,13 @@ public sealed class RecoveryEngine : IRecoveryEngine
     public async Task<OperationResult> UndoAsync(RollbackRecord record, CancellationToken cancellationToken = default)
     {
         if (record is null) throw new ArgumentNullException(nameof(record));
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try { return await UndoCoreAsync(record, cancellationToken).ConfigureAwait(false); }
+        finally { _gate.Release(); }
+    }
+
+    private async Task<OperationResult> UndoCoreAsync(RollbackRecord record, CancellationToken cancellationToken)
+    {
         record.UndoRequestedAt = DateTimeOffset.UtcNow;
         var executor = _executors.Resolve(record.OperationKey);
 
@@ -198,15 +228,7 @@ public sealed class RecoveryEngine : IRecoveryEngine
 
         // Rebuild the plan from the record and re-gate it — protection lists may have
         // changed since the change was applied; never weaken safety on undo.
-        var plan = new OperationPlan
-        {
-            OperationKey = record.OperationKey,
-            DisplayName = record.OperationKey,
-            Risk = RiskLevel.Low,
-            RequiredPrivilege = PrivilegeRequirement.StandardUser,
-            Reversibility = Reversibility.Automatic,
-            Parameters = record.RestoreParameters
-        };
+        var plan = RebuildPlan(record);
         var protection = await _store.GetProtectionListAsync(cancellationToken).ConfigureAwait(false);
         var verdict = _safety.Evaluate(plan, protection);
         if (verdict.Decision == SafetyDecision.Denied)
@@ -298,6 +320,206 @@ public sealed class RecoveryEngine : IRecoveryEngine
         await JournalAsync(record.Id, record.OperationKey, "ApplyFailed", record.StateDetail, cancellationToken).ConfigureAwait(false);
         return OperationResult.Fail(record.StateDetail);
     }
+
+    /// <summary>
+    /// Reconciles transactions interrupted by a crash or restart. Only records in a
+    /// non-terminal state (Registered/Applied/UndoRequested) that have a verified
+    /// inverse are touched; every outcome is written back honestly and journaled as
+    /// "Recovered". Idempotent: a second run finds nothing left to reconcile, and
+    /// records without a verified inverse are never claimed as recovered.
+    /// </summary>
+    public async Task<IReadOnlyList<RollbackRecord>> RecoverInterruptedAsync(CancellationToken cancellationToken = default)
+    {
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var touched = new List<RollbackRecord>();
+            // Snapshot: stores may return their live collection, and every save below
+            // mutates it (upsert) — never enumerate a collection we are writing to.
+            var records = (await _store.GetRollbacksAsync(cancellationToken).ConfigureAwait(false)).ToList();
+            foreach (var record in records)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (record.State is not (TransactionState.Registered or TransactionState.Applied or TransactionState.UndoRequested))
+                    continue;
+                var executor = _executors.Resolve(record.OperationKey);
+                if (executor is null || record.BeforeState is null)
+                    continue; // no verified inverse — never pretend to recover; the record keeps its honest state.
+
+                var plan = RebuildPlan(record);
+                IReadOnlyDictionary<string, string?> current;
+                try { current = await executor.CaptureStateAsync(plan, cancellationToken).ConfigureAwait(false); }
+                catch (Exception ex)
+                {
+                    record.StateDetail = $"Recovery could not read current state: {ex.Message}";
+                    await _store.SaveRollbackAsync(record, cancellationToken).ConfigureAwait(false);
+                    await JournalAsync(record.Id, record.OperationKey, "Recovered", record.StateDetail, cancellationToken).ConfigureAwait(false);
+                    touched.Add(record);
+                    continue;
+                }
+
+                if (record.State == TransactionState.Registered)
+                {
+                    if (await executor.IsRevertedAsync(plan, record.BeforeState, current, cancellationToken).ConfigureAwait(false))
+                    {
+                        // Crashed before apply: nothing changed.
+                        record.State = TransactionState.Interrupted;
+                        record.StateDetail = "Operation was interrupted before apply; no system change was detected.";
+                        await SaveRecoveredAsync(record, cancellationToken).ConfigureAwait(false);
+                        touched.Add(record);
+                    }
+                    else if (await executor.IsAppliedAsync(plan, record.BeforeState, current, cancellationToken).ConfigureAwait(false))
+                    {
+                        // Crashed between apply and the Applied-save: complete the transaction.
+                        record.State = TransactionState.Applied;
+                        await _store.SaveRollbackAsync(record, cancellationToken).ConfigureAwait(false);
+                        await JournalAsync(record.Id, record.OperationKey, "Recovered", "Apply detected after restart; resuming verification.", cancellationToken).ConfigureAwait(false);
+                        touched.Add(record);
+                        _ = await VerifyAfterApplyAsync(executor, plan, record, record.BeforeState, cancellationToken).ConfigureAwait(false);
+                    }
+                    else
+                    {
+                        // Partial apply: roll back to the captured original state.
+                        await RollBackInterruptedAsync(executor, plan, record, cancellationToken).ConfigureAwait(false);
+                        touched.Add(record);
+                    }
+                }
+                else if (record.State == TransactionState.Applied)
+                {
+                    if (await executor.IsAppliedAsync(plan, record.BeforeState, current, cancellationToken).ConfigureAwait(false))
+                    {
+                        // Crashed before verification ran: resume it.
+                        await JournalAsync(record.Id, record.OperationKey, "Recovered", "Verification interrupted after restart; resuming.", cancellationToken).ConfigureAwait(false);
+                        touched.Add(record);
+                        _ = await VerifyAfterApplyAsync(executor, plan, record, record.BeforeState, cancellationToken).ConfigureAwait(false);
+                    }
+                    else if (await executor.IsRevertedAsync(plan, record.BeforeState, current, cancellationToken).ConfigureAwait(false))
+                    {
+                        record.State = TransactionState.Reverted;
+                        record.Applied = true;
+                        record.AppliedAt ??= DateTimeOffset.UtcNow;
+                        record.StateDetail = "Recovery found the system already back at the original recorded state; nothing needed to be undone.";
+                        await SaveRecoveredAsync(record, cancellationToken).ConfigureAwait(false);
+                        touched.Add(record);
+                    }
+                    else
+                    {
+                        record.State = TransactionState.Conflict;
+                        record.Applied = false;
+                        record.StateDetail = "External change detected while recovering an interrupted operation; refusing to overwrite it. "
+                            + DescribeDiff(record.BeforeState, current);
+                        await SaveRecoveredAsync(record, cancellationToken).ConfigureAwait(false);
+                        touched.Add(record);
+                    }
+                }
+                else // UndoRequested: the inverse was in flight when the process stopped.
+                {
+                    if (await executor.IsRevertedAsync(plan, record.BeforeState, current, cancellationToken).ConfigureAwait(false))
+                    {
+                        record.State = TransactionState.Reverted;
+                        record.Applied = true;
+                        record.AppliedAt ??= DateTimeOffset.UtcNow;
+                        record.VerifiedAt ??= DateTimeOffset.UtcNow;
+                        record.StateDetail = "Recovery found the system already back at the original recorded state.";
+                        await SaveRecoveredAsync(record, cancellationToken).ConfigureAwait(false);
+                        touched.Add(record);
+                    }
+                    else if (await executor.IsAppliedAsync(plan, record.BeforeState, current, cancellationToken).ConfigureAwait(false))
+                    {
+                        try { await executor.InvertAsync(plan, record.BeforeState, cancellationToken).ConfigureAwait(false); }
+                        catch (Exception ex)
+                        {
+                            // The request stands; the inverse did not complete (same rule as UndoAsync).
+                            record.StateDetail = $"Interrupted undo could not be completed during recovery: {ex.Message}";
+                            await SaveRecoveredAsync(record, cancellationToken).ConfigureAwait(false);
+                            touched.Add(record);
+                            continue;
+                        }
+                        try
+                        {
+                            var after = await executor.CaptureStateAsync(plan, cancellationToken).ConfigureAwait(false);
+                            if (await executor.IsRevertedAsync(plan, record.BeforeState, after, cancellationToken).ConfigureAwait(false))
+                            {
+                                record.State = TransactionState.Reverted;
+                                record.Applied = true;
+                                record.AppliedAt ??= DateTimeOffset.UtcNow;
+                                record.VerifiedAt ??= DateTimeOffset.UtcNow;
+                                record.StateDetail = "Interrupted undo completed and read-back verified during recovery.";
+                            }
+                            else
+                            {
+                                record.State = TransactionState.Failed;
+                                record.Applied = false;
+                                record.StateDetail = "Interrupted undo ran during recovery but read-back did not match the original state; manual attention required.";
+                            }
+                        }
+                        catch (Exception ex)
+                        {
+                            record.State = TransactionState.Failed;
+                            record.StateDetail = $"Interrupted undo applied during recovery but verification could not read state: {ex.Message}";
+                        }
+                        await SaveRecoveredAsync(record, cancellationToken).ConfigureAwait(false);
+                        touched.Add(record);
+                    }
+                    else
+                    {
+                        record.State = TransactionState.Conflict;
+                        record.Applied = false;
+                        record.StateDetail = "External change detected while recovering an interrupted undo; refusing to overwrite it. "
+                            + DescribeDiff(record.BeforeState, current);
+                        await SaveRecoveredAsync(record, cancellationToken).ConfigureAwait(false);
+                        touched.Add(record);
+                    }
+                }
+            }
+            return touched;
+        }
+        finally { _gate.Release(); }
+    }
+
+    private async Task SaveRecoveredAsync(RollbackRecord record, CancellationToken cancellationToken)
+    {
+        await _store.SaveRollbackAsync(record, cancellationToken).ConfigureAwait(false);
+        await JournalAsync(record.Id, record.OperationKey, "Recovered", record.StateDetail, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task RollBackInterruptedAsync(IOperationExecutor executor, OperationPlan plan, RollbackRecord record, CancellationToken cancellationToken)
+    {
+        var before = record.BeforeState!; // callers only reach here when BeforeState is present
+        try
+        {
+            await executor.InvertAsync(plan, before, cancellationToken).ConfigureAwait(false);
+            var check = await executor.CaptureStateAsync(plan, cancellationToken).ConfigureAwait(false);
+            if (await executor.IsRevertedAsync(plan, before, check, cancellationToken).ConfigureAwait(false))
+            {
+                record.State = TransactionState.Reverted;
+                record.Applied = true;
+                record.AppliedAt ??= DateTimeOffset.UtcNow;
+                record.StateDetail = "Interrupted operation was rolled back to the captured original state during recovery.";
+            }
+            else
+            {
+                record.State = TransactionState.Failed;
+                record.StateDetail = "Recovery rolled back an interrupted operation but read-back did not match the original state; manual attention required.";
+            }
+        }
+        catch (Exception ex)
+        {
+            record.State = TransactionState.Failed;
+            record.StateDetail = $"Rollback of an interrupted operation failed during recovery: {ex.Message}";
+        }
+        await SaveRecoveredAsync(record, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static OperationPlan RebuildPlan(RollbackRecord record) => new()
+    {
+        OperationKey = record.OperationKey,
+        DisplayName = record.OperationKey,
+        Risk = RiskLevel.Low,
+        RequiredPrivilege = PrivilegeRequirement.StandardUser,
+        Reversibility = Reversibility.Automatic,
+        Parameters = record.RestoreParameters
+    };
 
     public Task<IReadOnlyList<RollbackRecord>> GetRollbacksAsync(CancellationToken cancellationToken = default) =>
         _store.GetRollbacksAsync(cancellationToken);

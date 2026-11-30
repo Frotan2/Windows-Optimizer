@@ -95,6 +95,25 @@ jobs:
         shell: pwsh
         run: |
           dotnet test tests/SystemGuardian.Windows.Tests -c Release --logger "trx;LogFileName=windows-safety.trx" --logger "console;verbosity=detailed"
+      - name: Emit Windows test diagnostics
+        if: failure()
+        shell: pwsh
+        run: |
+          $trx = Get-ChildItem -Path tests/SystemGuardian.Windows.Tests -Recurse -Filter *.trx -ErrorAction SilentlyContinue | Select-Object -First 1
+          if ($trx) {
+            [xml]$doc = Get-Content $trx.FullName
+            $failed = $doc.SelectNodes("//*[local-name()='UnitTestResult'][@outcome='Failed']")
+            Write-Output "::error::TRX parsed: $($failed.Count) failed test(s) in $($trx.Name)"
+            foreach ($r in $failed) {
+              $name = $r.GetAttribute('testName')
+              $msgNode = $r.SelectSingleNode(".//*[local-name()='Message']")
+              $msg = if ($msgNode) { ($msgNode.InnerText -replace '\s+', ' ').Trim() } else { '(no message)' }
+              if ($msg.Length -gt 900) { $msg = $msg.Substring(0, 900) }
+              Write-Output "::error::FAILED :: $name :: $msg"
+            }
+          } else {
+            Write-Output "::error::No TRX produced — testhost likely crashed before reporting."
+          }
       - name: Build privilege broker
         shell: pwsh
         run: |

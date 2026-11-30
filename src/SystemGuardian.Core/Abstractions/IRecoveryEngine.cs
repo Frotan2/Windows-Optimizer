@@ -21,5 +21,12 @@ public interface IRecoveryEngine
     /// </summary>
     Task<OperationResult> ExecuteJournaledAsync(OperationPlan plan, string? approvalId, bool confirmedByUser, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Reconcile transactions interrupted by a crash or restart (idempotent).
+    /// Returns the records whose state was updated; records without a verified
+    /// inverse are never claimed as recovered.
+    /// </summary>
+    Task<IReadOnlyList<RollbackRecord>> RecoverInterruptedAsync(CancellationToken cancellationToken = default);
+
     Task<IReadOnlyList<RollbackRecord>> GetRollbacksAsync(CancellationToken cancellationToken = default);
 }
