@@ -102,8 +102,10 @@ jobs:
           $trx = Get-ChildItem -Path tests/SystemGuardian.Windows.Tests -Recurse -Filter *.trx -ErrorAction SilentlyContinue | Select-Object -First 1
           if ($trx) {
             Write-Output "::error::TRX found: $($trx.FullName)"
-            Get-Content $trx.FullName | Select-String -Pattern 'testId=|<Message>|<StdOut>|Outcome=' | Select-Object -First 60 | ForEach-Object {
-              Write-Output "::error::TRX: $($_.Line.Trim())"
+            Get-Content $trx.FullName | Select-String -Pattern 'outcome="Failed"|<Message>|<StdOut>|ResultSummary' | Select-Object -First 40 | ForEach-Object {
+              $line = $_.Line.Trim()
+              if ($line.Length -gt 1200) { $line = $line.Substring(0, 1200) }
+              Write-Output "::error::TRX: $line"
             }
           } else {
             Write-Output "::error::No TRX produced — testhost likely crashed before reporting."
