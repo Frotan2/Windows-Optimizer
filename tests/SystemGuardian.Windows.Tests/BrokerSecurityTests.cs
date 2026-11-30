@@ -306,7 +306,8 @@ public sealed class BrokerSecurityTests
 
     private static void SetRunValue(string value)
     {
-        using var key = Registry.CurrentUser.OpenSubKey(RunKey, writable: true)
+        // CreateSubKey: the key may not exist yet in a fresh runner profile.
+        using var key = Registry.CurrentUser.CreateSubKey(RunKey)
             ?? throw new InvalidOperationException("HKCU Run key unavailable.");
         key.SetValue(TestValue, value);
     }
@@ -322,6 +323,7 @@ public sealed class BrokerSecurityTests
         using var key = Registry.CurrentUser.OpenSubKey(RunKey, writable: true);
         key?.DeleteValue(TestValue, throwOnMissingValue: false);
     }
+
 
     private static async Task WaitForPipeAsync(string pipeName)
     {
