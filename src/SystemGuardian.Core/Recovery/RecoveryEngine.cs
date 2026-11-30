@@ -334,7 +334,9 @@ public sealed class RecoveryEngine : IRecoveryEngine
         try
         {
             var touched = new List<RollbackRecord>();
-            var records = await _store.GetRollbacksAsync(cancellationToken).ConfigureAwait(false);
+            // Snapshot: stores may return their live collection, and every save below
+            // mutates it (upsert) — never enumerate a collection we are writing to.
+            var records = (await _store.GetRollbacksAsync(cancellationToken).ConfigureAwait(false)).ToList();
             foreach (var record in records)
             {
                 cancellationToken.ThrowIfCancellationRequested();

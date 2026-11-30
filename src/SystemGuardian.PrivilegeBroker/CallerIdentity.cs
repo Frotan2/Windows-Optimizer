@@ -64,11 +64,8 @@ public sealed class WindowsCallerIdentityValidator : ICallerIdentityValidator
             if (client.SessionId != _expectedSessionId)
                 return new CallerIdentity(false, $"Client session {client.SessionId} differs from broker session {_expectedSessionId}.");
 
-            string imagePath;
-            try { imagePath = client.Path; }
-            catch (Exception ex) { return new CallerIdentity(false, "Client image path unavailable: " + ex.Message); }
-            if (string.IsNullOrWhiteSpace(imagePath))
-                return new CallerIdentity(false, "Client image path is empty.");
+            if (!TryGetImagePath(clientProcessId, out var imagePath, out var pathError))
+                return new CallerIdentity(false, "Client image path unavailable: " + pathError);
             if (!IsUnderApprovedRoot(imagePath))
                 return new CallerIdentity(false, $"Client image '{imagePath}' is outside the installation directory '{_approvedRoot}'.");
 
@@ -90,6 +87,29 @@ public sealed class WindowsCallerIdentityValidator : ICallerIdentityValidator
         var full = Path.GetFullPath(imagePath);
         return full.StartsWith(_approvedRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
             || string.Equals(full, _approvedRoot, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool TryGetImagePath(int processId, out string path, out string error)
+    {
+        path = string.Empty;
+        error = string.Empty;
+        // QueryFullProcessImageName works with PROCESS_QUERY_LIMITED_INFORMATION,
+        // so the (elevated) broker can read same-session client paths.
+        var handle = NativeMethods.OpenProcess(ProcessQueryLimitedInformation, false, processId);
+        if (handle == IntPtr.Zero) { error = $"OpenProcess failed (Win32 {Marshal.GetLastWin32Error()})."; return false; }
+        try
+        {
+            var buffer = new System.Text.StringBuilder(1024);
+            var size = buffer.Capacity;
+            if (!NativeMethods.QueryFullProcessImageName(handle, 0, buffer, ref size))
+            {
+                error = $"QueryFullProcessImageName failed (Win32 {Marshal.GetLastWin32Error()}).";
+                return false;
+            }
+            path = buffer.ToString(0, size);
+            return path.Length > 0;
+        }
+        finally { NativeMethods.CloseHandle(handle); }
     }
 
     private static bool TryGetUserSid(int processId, out SecurityIdentifier sid, out string error)
@@ -146,5 +166,8 @@ public sealed class WindowsCallerIdentityValidator : ICallerIdentityValidator
 
         [DllImport("advapi32.dll", SetLastError = true)]
         internal static extern bool GetTokenInformation(IntPtr hToken, int tokenInformationClass, IntPtr tokenInformation, int tokenInformationLength, out int returnLength);
+
+        [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+        internal static extern bool QueryFullProcessImageName(IntPtr hProcess, int dwFlags, System.Text.StringBuilder lpExeName, ref int lpdwSize);
     }
 }
