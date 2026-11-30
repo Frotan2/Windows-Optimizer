@@ -77,7 +77,7 @@ public sealed class RecoveryTransactionsTests
     }
 
     [Fact]
-    public void Protected_name_throws_before_any_delete()
+    public async Task Protected_name_throws_before_any_delete()
     {
         var store = new FakeStartupStore();
         store.Values[(RegistryHive.CurrentUser, RunKey, "SafeApp")] =
@@ -87,14 +87,14 @@ public sealed class RecoveryTransactionsTests
         var exec = new StartupItemExecutor(store);
         var plan = Plan("DisableStartupItem", new() { ["names"] = "SafeApp;MsMpEng" });
 
-        var ex = Assert.Throws<InvalidOperationException>(() => { exec.ApplyAsync(plan); });
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => exec.ApplyAsync(plan));
         Assert.Contains("protected system component", ex.Message, StringComparison.OrdinalIgnoreCase);
         // Validation runs before phase 2: neither value was deleted.
         Assert.Equal(2, store.Values.Count);
     }
 
     [Fact]
-    public void Unsupported_value_kind_throws_before_any_delete()
+    public async Task Unsupported_value_kind_throws_before_any_delete()
     {
         var store = new FakeStartupStore();
         store.Values[(RegistryHive.CurrentUser, RunKey, "DwordApp")] =
@@ -104,7 +104,7 @@ public sealed class RecoveryTransactionsTests
         var exec = new StartupItemExecutor(store);
         var plan = Plan("DisableStartupItem", new() { ["names"] = "DwordApp;SafeApp" });
 
-        var ex = Assert.Throws<InvalidOperationException>(() => { exec.ApplyAsync(plan); });
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => exec.ApplyAsync(plan));
         Assert.Contains("unsupported kind", ex.Message, StringComparison.OrdinalIgnoreCase);
         Assert.Equal(2, store.Values.Count); // nothing was changed
     }
@@ -141,7 +141,7 @@ public sealed class RecoveryTransactionsTests
 
         // Only the two existing standard plans are selectable.
         var bogus = plan with { Parameters = new Dictionary<string, string> { ["plan"] = "power saver" } };
-        Assert.Throws<InvalidOperationException>(() => { exec.ApplyAsync(bogus); });
+        await Assert.ThrowsAsync<InvalidOperationException>(() => exec.ApplyAsync(bogus));
     }
 
     // ---------- ThrottleProcess ----------
@@ -182,12 +182,12 @@ public sealed class RecoveryTransactionsTests
     // ---------- DisableScheduledTask ----------
 
     [Fact]
-    public void Microsoft_task_path_is_refused_before_any_task_service_use()
+    public async Task Microsoft_task_path_is_refused_before_any_task_service_use()
     {
         var exec = new ScheduledTaskExecutor();
         var plan = Plan("DisableScheduledTask", new() { ["name"] = @"\Microsoft\Windows\WindowsUpdate\Scheduled Start" });
 
-        var ex = Assert.Throws<InvalidOperationException>(() => { exec.ApplyAsync(plan); });
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => exec.ApplyAsync(plan));
         Assert.Contains("cannot be modified", ex.Message, StringComparison.OrdinalIgnoreCase);
     }
 
