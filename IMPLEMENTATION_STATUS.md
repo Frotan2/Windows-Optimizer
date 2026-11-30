@@ -101,4 +101,38 @@ CI 46295990181: four xUnit theory inputs used Int32 for nullable Double; correct
 Maintenance evidence: manual approved temp cleanup records actual observed free-space delta on the same volume separately from verified logical bytes removed. Negative/unavailable deltas retained honestly. Added regression tests and guidance for supported Windows Storage Sense instead of broad automatic deletion. No claim of physical allocation or performance improvement.
 
 ## 0.6.2 guarded recurring Temp policy (pending CI)
-0.6.1 exact CI 46300048350 / CodeQL 46300048343 passed, including 0.6.0 -> 0.6.1 upgrade. Merged c98a8be. Add optional 14-day, default-off policy with explicit category consent, maximum 10 files/128 MiB per 24h, age >60 days for creation and modification, same low-space system volume, live AC/idle/workload guard and exact handle revalidation. Durable consumed attempt, interruption blocks replay, disable/uninstall revokes. Isolated tests only; actual user files untouched. New full CI required; no automatic project deletion or general app/service optimization claim.
+0.6.1 exact CI 46300048343 passed, including 0.6.0 -> 0.6.1 upgrade. Merged c98a8be. Add optional 14-day, default-off policy with explicit category consent, maximum 10 files/128 MiB per 24h, age >60 days for creation and modification, same low-space system volume, live AC/idle/workload guard and exact handle revalidation. Durable consumed attempt, interruption blocks replay, disable/uninstall revokes. Isolated tests only; actual user files untouched. New full CI required; no automatic project deletion or general app/service optimization claim.
+
+## Engineering audit & correctness fixes (this increment)
+Read-through of the full repository (architecture, core, platform adapter, privilege
+broker, recovery, persistence, UI/CLI/Service/Worker, installer, docs). The codebase is
+safety-first and honestly scoped: forbidden operations, protected components, journaled
+mutations, handle-verified temp deletion, and metrics tagged with confidence are real and
+enforced. No fabricated metrics, no fake success. Two concrete defects were fixed:
+
+1. **RecoveryEngine.UndoAsync falsely reported success.** It marked the rollback
+   `Applied = true` and returned `Ok("Rollback applied.")` while performing **no reversal**
+   (no verified inverse-operation mechanism exists yet). The UI's Recovery Center already
+   stated "execution unavailable, no changes made," so the core contradicted the UI. Fixed:
+   `UndoAsync` now records the request (`UndoRequestedAt`), never claims the system state was
+   reversed, and returns an explicit message pointing to the OS restore point captured at
+   registration (if any) plus manual recovery. Added `RollbackRecord.UndoRequestedAt`.
+   Updated `RecoveryEngineTests.Undo_marks_record_applied` → `Undo_records_request_without_claiming_reversal`.
+2. **WindowsPlatformAdapter.CollectDisksAsync dead code.** It computed `freePct`/`freeGb` from
+   the WMI Size/FreeSpace and then discarded them (`_ = freePct; _ = freeGb;`). `DiskInfo` has
+   no free-percent field (the UI derives it from TotalBytes/FreeBytes, and StorageWasteRule uses
+   bytes), so the computation was dead. Removed; free percentage remains derived downstream.
+
+### Honest limitations of this increment
+- Verified only by static read-through and CI (compilation + Core unit tests + Windows
+  integration tests + Pester on `windows-latest`). The agent could NOT be built, run, or
+  exercised on physical hardware in this Linux sandbox: there is no .NET SDK, no PowerShell,
+  and no Windows runtime here. Runtime/UI/hardware behavior (RTX 4060 GPU, power plans,
+  installer, interactive WinUI) therefore remains **unverified by execution** and is not
+  claimed as tested.
+- Genuinely incomplete areas (unchanged, still documented as such): verified inverse
+  operations / general app-service rollback, authenticated broker caller identity, broad
+  autonomous optimization, external AI control, and signed update chain. These need Windows
+  hardware + design work and were intentionally not faked.
+- No new features were added beyond the two fixes above; the manifesto's full product
+  transformation is out of scope for an unverifiable environment and was not simulated.

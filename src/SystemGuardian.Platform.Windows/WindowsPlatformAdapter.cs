@@ -190,14 +190,14 @@ public sealed class WindowsPlatformAdapter : IPlatformAdapter, IDisposable
         {
             foreach (var d in Query("SELECT DeviceID,Size,FreeSpace FROM Win32_LogicalDisk WHERE DriveType=3"))
             {
-                var size = (double)NumULong(d, "Size");
-                var free = (double)NumULong(d, "FreeSpace");
-                var freePct = size > 0 ? Math.Round(100 * free / size, 1) : 0;
-                var freeGb = Math.Round(free / 1_073_741_824.0, 1);
-                list.Add(new DiskInfo(Str(d, "DeviceID") ?? "?", (long)size, (long)free,
+                // Size/FreeSpace are bytes. Free percentage is derived downstream from
+                // TotalBytes/FreeBytes (StorageWasteRule, DashboardViewModel.DiskFreePercent);
+                // DiskInfo intentionally carries no separate percentage field, so it is not
+                // computed here (no dead computation).
+                var size = (long)NumULong(d, "Size");
+                var free = (long)NumULong(d, "FreeSpace");
+                list.Add(new DiskInfo(Str(d, "DeviceID") ?? "?", size, free,
                     null, "Unknown", true));
-                // surface free% via metrics channel separately if needed
-                _ = freePct; _ = freeGb;
             }
         }
         catch (Exception ex) { _logger.LogWarning(ex, "Disk enumeration failed."); }

@@ -20,4 +20,11 @@ public sealed record RollbackRecord
     public string? SystemRestorePointId { get; init; }
     public bool Applied { get; set; }
     public DateTimeOffset? AppliedAt { get; set; }
+
+    /// <summary>
+    /// When an undo was requested. Set is explicit and distinct from <see cref="Applied"/>:
+    /// this build does not implement verified inverse operations, so requesting an undo
+    /// records intent for audit but does not by itself reverse system state.
+    /// </summary>
+    public DateTimeOffset? UndoRequestedAt { get; set; }
 }
