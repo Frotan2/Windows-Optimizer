@@ -185,7 +185,7 @@ static async Task BrokerExecAsync(bool validateOnly, string[] rest)
         Reversibility = reversibility,
         Parameters = parameters
     };
-    using var client = new BrokerClient();
+    var client = new BrokerClient(); // per-call pipes are disposed inside the client
     if (validateOnly)
     {
         var validation = await client.ValidateAsync(plan);
