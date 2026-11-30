@@ -1,5 +1,6 @@
 using SystemGuardian.Core.Models;
 using SystemGuardian.Core.Recovery;
+using SystemGuardian.Core.Safety;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
