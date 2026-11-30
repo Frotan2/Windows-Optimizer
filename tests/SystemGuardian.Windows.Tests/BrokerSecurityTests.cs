@@ -197,7 +197,7 @@ public sealed class BrokerSecurityTests
         var signer = new RequestSigner();
         await using var service = NewService(signer);
         var env = new RequestEnvelope(StartupPlan(), Guid.NewGuid().ToString("N"), "short",
-            DateTimeOffset.UtcNow, "x-not-empty", validateOnly: true);
+            DateTimeOffset.UtcNow, "x-not-empty", ValidateOnly: true);
         var response = await service.ValidateAndExecuteAsync(env, CancellationToken.None);
         Assert.False(response.Success);
         Assert.Equal("Invalid nonce.", response.Message);

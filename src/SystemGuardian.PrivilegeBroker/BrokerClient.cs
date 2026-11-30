@@ -23,6 +23,8 @@ public sealed class BrokerClient : IPrivilegeBroker
     private readonly RequestSigner _signer;
     private readonly bool _autoLaunch;
 
+    /// <param name="pipeName">Named pipe to connect to; defaults to <see cref="BrokerService.PipeName"/>.</param>
+    /// <param name="signer">HMAC signer; defaults to a new <see cref="RequestSigner"/>.</param>
     /// <param name="autoLaunch">When true (default), a connection failure launches the broker with --elevate (UAC). Tests pass false.</param>
     public BrokerClient(string? pipeName = null, RequestSigner? signer = null, bool autoLaunch = true)
     {
