@@ -1,6 +1,7 @@
 using SystemGuardian.Core.Abstractions;
 using SystemGuardian.Core.Configuration;
 using SystemGuardian.Core.Models;
+using SystemGuardian.Core.Recovery;
 
 namespace SystemGuardian.Core.Tests;
 
@@ -65,4 +66,69 @@ internal sealed class FakePlatformAdapter : IPlatformAdapter
         Task.FromResult<IReadOnlyList<DriverInfo>>(Array.Empty<DriverInfo>());
     public Task<string?> CreateRestorePointAsync(string description, CancellationToken ct = default) => Task.FromResult<string?>("RP-TEST");
     public Task<long> EstimateTempBytesAsync(TimeSpan olderThan, CancellationToken ct = default) => Task.FromResult(0L);
+}
+
+/// <summary>Scriptable executor over a single "item" state key.</summary>
+internal sealed class FakeExecutor : IOperationExecutor
+{
+    public string OperationKey { get; init; } = "TestOp";
+    public string State { get; set; } = "original";
+    public bool ThrowOnApply { get; set; }
+    public bool ThrowOnInvert { get; set; }
+    public bool FailVerification { get; set; }
+    /// <summary>First IsAppliedAsync succeeds, later calls fail (verify-then-break scenario).</summary>
+    public bool FailVerificationAfterFirst { get; set; }
+    private int _isAppliedCalls;
+    public int ApplyCalls { get; private set; }
+    public int InvertCalls { get; private set; }
+    public int ApplyDelayMs { get; set; }
+    public int MaxConcurrentApply { get; private set; }
+    public bool FailCapture { get; set; }
+    private int _activeApplies;
+
+    public Task<IReadOnlyDictionary<string, string?>> CaptureStateAsync(OperationPlan plan, CancellationToken ct = default)
+    {
+        if (FailCapture) throw new InvalidOperationException("capture exploded");
+        return Task.FromResult<IReadOnlyDictionary<string, string?>>(new Dictionary<string, string?> { ["item"] = State });
+    }
+
+    public Task ApplyAsync(OperationPlan plan, CancellationToken ct = default)
+    {
+        ApplyCalls++;
+        if (ThrowOnApply) throw new InvalidOperationException("apply exploded");
+        var active = Interlocked.Increment(ref _activeApplies);
+        if (active > MaxConcurrentApply) MaxConcurrentApply = active;
+        State = "applied";
+        if (ApplyDelayMs <= 0)
+        {
+            Interlocked.Decrement(ref _activeApplies);
+            return Task.CompletedTask;
+        }
+        return Task.Run(async () =>
+        {
+            try { await Task.Delay(ApplyDelayMs); }
+            finally { Interlocked.Decrement(ref _activeApplies); }
+        });
+    }
+
+    public Task InvertAsync(OperationPlan plan, IReadOnlyDictionary<string, string?> beforeState, CancellationToken ct = default)
+    {
+        InvertCalls++;
+        if (ThrowOnInvert) throw new InvalidOperationException("invert exploded");
+        State = beforeState["item"] ?? "original";
+        return Task.CompletedTask;
+    }
+
+    // "Applied" means the live state still reflects our applied change —
+    // an external mutation must NOT count as applied (that is a conflict).
+    public Task<bool> IsAppliedAsync(OperationPlan plan, IReadOnlyDictionary<string, string?> before, IReadOnlyDictionary<string, string?> current, CancellationToken ct = default)
+    {
+        if (FailVerification) return Task.FromResult(false);
+        var call = Interlocked.Increment(ref _isAppliedCalls);
+        if (FailVerificationAfterFirst && call > 1) return Task.FromResult(false);
+        return Task.FromResult(current.GetValueOrDefault("item") == "applied");
+    }
+
+    public Task<bool> IsRevertedAsync(OperationPlan plan, IReadOnlyDictionary<string, string?> before, IReadOnlyDictionary<string, string?> current, CancellationToken ct = default) =>
+        Task.FromResult(current.GetValueOrDefault("item") == before.GetValueOrDefault("item"));
 }

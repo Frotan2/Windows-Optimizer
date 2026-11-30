@@ -11,5 +11,6 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\SystemGuardian.Platform.Windows\SystemGuardian.Platform.Windows.csproj" />
+    <ProjectReference Include="..\..\src\SystemGuardian.PrivilegeBroker\SystemGuardian.PrivilegeBroker.csproj" />
   </ItemGroup>
 </Project>

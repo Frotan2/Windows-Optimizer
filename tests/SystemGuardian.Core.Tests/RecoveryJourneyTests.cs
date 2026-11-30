@@ -13,48 +13,6 @@ namespace SystemGuardian.Core.Tests;
 /// </summary>
 public class RecoveryJourneyTests
 {
-    /// <summary>Scriptable executor over a single "item" state key.</summary>
-    private sealed class FakeExecutor : IOperationExecutor
-    {
-        public string OperationKey { get; init; } = "TestOp";
-        public string State { get; set; } = "original";
-        public bool ThrowOnApply { get; set; }
-        public bool ThrowOnInvert { get; set; }
-        public bool FailVerification { get; set; }
-        public int ApplyCalls { get; private set; }
-        public int InvertCalls { get; private set; }
-
-        public Task<IReadOnlyDictionary<string, string?>> CaptureStateAsync(OperationPlan plan, CancellationToken ct = default) =>
-            Task.FromResult<IReadOnlyDictionary<string, string?>>(new Dictionary<string, string?> { ["item"] = State });
-
-        public Task ApplyAsync(OperationPlan plan, CancellationToken ct = default)
-        {
-            ApplyCalls++;
-            if (ThrowOnApply) throw new InvalidOperationException("apply exploded");
-            State = "applied";
-            return Task.CompletedTask;
-        }
-
-        public Task InvertAsync(OperationPlan plan, IReadOnlyDictionary<string, string?> beforeState, CancellationToken ct = default)
-        {
-            InvertCalls++;
-            if (ThrowOnInvert) throw new InvalidOperationException("invert exploded");
-            State = beforeState["item"] ?? "original";
-            return Task.CompletedTask;
-        }
-
-        // "Applied" means the live state still reflects our applied change —
-        // an external mutation must NOT count as applied (that is a conflict).
-        public Task<bool> IsAppliedAsync(OperationPlan plan, IReadOnlyDictionary<string, string?> before, IReadOnlyDictionary<string, string?> current, CancellationToken ct = default)
-        {
-            if (FailVerification) return Task.FromResult(false);
-            return Task.FromResult(current.GetValueOrDefault("item") == "applied");
-        }
-
-        public Task<bool> IsRevertedAsync(OperationPlan plan, IReadOnlyDictionary<string, string?> before, IReadOnlyDictionary<string, string?> current, CancellationToken ct = default) =>
-            Task.FromResult(current.GetValueOrDefault("item") == before.GetValueOrDefault("item"));
-    }
-
     private static OperationPlan Plan(string key = "TestOp") => new()
     {
         OperationKey = key,
@@ -267,5 +225,48 @@ public class RecoveryJourneyTests
         Assert.Contains("privilege broker", result.Message);
         Assert.Empty(store.Rollbacks);
         Assert.Equal(0, exec.ApplyCalls);
+    }
+
+    [Fact]
+    public async Task Capture_failure_before_apply_refuses_with_no_record_and_no_change()
+    {
+        var (engine, store, exec, _) = Build(new FakeExecutor { FailCapture = true });
+
+        var result = await engine.ExecuteJournaledAsync(Plan(), null, true);
+        Assert.False(result.Success);
+        Assert.Contains("State capture failed", result.Message);
+        Assert.Empty(store.Rollbacks);
+        Assert.Equal(0, exec.ApplyCalls);
+    }
+
+    [Fact]
+    public async Task Undo_capture_failure_reports_honestly_and_keeps_request_pending()
+    {
+        var (engine, store, exec, _) = Build();
+        var applied = await engine.ExecuteJournaledAsync(Plan(), null, true);
+        Assert.True(applied.Success);
+
+        exec.FailCapture = true; // external world becomes unreadable after apply
+        var undo = await engine.UndoAsync(store.Rollbacks[0]);
+        Assert.False(undo.Success);
+        Assert.Contains("could not read current state", undo.Message);
+        Assert.Equal(TransactionState.UndoRequested, store.Rollbacks[0].State);
+        Assert.Equal("applied", exec.State); // never touched
+    }
+
+    [Fact]
+    public async Task Concurrent_journaled_operations_are_serialized_by_the_engine()
+    {
+        var exec = new FakeExecutor { ApplyDelayMs = 40 };
+        var (engine, store, _, _) = Build(exec);
+        var plan = Plan();
+
+        var first = engine.ExecuteJournaledAsync(plan, null, true);
+        var second = engine.ExecuteJournaledAsync(plan, null, true);
+        await Task.WhenAll(first, second);
+
+        Assert.Equal(1, exec.MaxConcurrentApply); // the engine gate serializes mutating operations
+        Assert.Equal(2, store.Rollbacks.Count);
+        Assert.All(store.Rollbacks, r => Assert.Equal(TransactionState.Verified, r.State));
     }
 }

@@ -52,8 +52,16 @@ public partial class MainWindow : Window
         {
             try { await _store.InitializeAsync(); }
             catch (Exception ex) { Status.Text = "Recovery store unavailable: " + ex.Message; }
-            try { await LoadRecoveryAsync(); }
-            catch (Exception ex) { RecoveryStatus.Text = "Recovery records unavailable: " + ex.Message; }
+            try
+            {
+                // Reconcile anything a previous session left interrupted BEFORE
+                // showing the recovery grid, so the list reflects the real state.
+                var reconciled = await _recovery.RecoverInterruptedAsync();
+                await LoadRecoveryAsync();
+                if (reconciled.Count > 0)
+                    RecoveryStatus.Text = $"{reconciled.Count} interrupted transaction(s) were reconciled on startup. " + RecoveryStatus.Text;
+            }
+            catch (Exception ex) { RecoveryStatus.Text = "Recovery check unavailable: " + ex.Message; }
             await RefreshAsync(true);
             if (!_closed) _timer.Start();
         };

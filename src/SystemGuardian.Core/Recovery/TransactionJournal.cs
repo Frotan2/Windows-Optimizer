@@ -57,19 +57,40 @@ public sealed class TransactionJournal
         try
         {
             if (_loaded) return;
+            var skipped = 0;
             if (File.Exists(_path))
             {
                 foreach (var line in await File.ReadAllLinesAsync(_path).ConfigureAwait(false))
                 {
                     if (string.IsNullOrWhiteSpace(line)) continue;
-                    var ev = System.Text.Json.JsonSerializer.Deserialize<TransactionEvent>(line);
-                    if (ev is not null)
-                    {
-                        _events.Add(ev);
-                        _nextSequence = Math.Max(_nextSequence, ev.Sequence + 1);
-                    }
+                    TransactionEvent? ev;
+                    try { ev = System.Text.Json.JsonSerializer.Deserialize<TransactionEvent>(line); }
+                    catch (System.Text.Json.JsonException) { skipped++; continue; } // torn/corrupt line (e.g. crash mid-append)
+                    if (ev is null) { skipped++; continue; }
+                    _events.Add(ev);
+                    _nextSequence = Math.Max(_nextSequence, ev.Sequence + 1);
                 }
             }
+            // Crash between rotation (move) and the first append of the new file leaves
+            // only the archived generation: sequence numbering must continue from it.
+            var prevPath = _path + ".prev";
+            if (File.Exists(prevPath))
+            {
+                foreach (var line in await File.ReadAllLinesAsync(prevPath).ConfigureAwait(false))
+                {
+                    if (string.IsNullOrWhiteSpace(line)) continue;
+                    try
+                    {
+                        var archived = System.Text.Json.JsonSerializer.Deserialize<TransactionEvent>(line);
+                        if (archived is not null) _nextSequence = Math.Max(_nextSequence, archived.Sequence + 1);
+                    }
+                    catch (System.Text.Json.JsonException) { /* archived corruption does not block the active chain */ }
+                }
+            }
+            if (skipped > 0)
+                _logger.LogWarning(
+                    "Transaction journal {Path}: skipped {Count} unreadable line(s). A corrupt middle line surfaces as a chain break on verify; a torn tail line is equivalent to truncation.",
+                    _path, skipped);
             _loaded = true;
         }
         finally { _gate.Release(); }

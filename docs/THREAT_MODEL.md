@@ -55,3 +55,60 @@ The `SafetyEngine` and `PrivilegeBroker` refuse any operation that would:
   a System Restore point before execution.
 - `RecoveryCenter` lists reversible actions and lets the user undo them.
 - Emergency Stop halts all in-flight maintenance and disables the agent.
+
+## Privilege broker: identity, IPC and request validation (implemented)
+
+Scope: the elevated broker (`SystemGuardian.PrivilegeBroker.exe`), the named pipe
+protocol, and the client (`BrokerClient` in the UI/CLI). The broker is the **only**
+component that runs with administrator rights; the shared HMAC key proves message
+integrity, never caller identity.
+
+### What the broker verifies, in order
+
+1. **Frame** — 4-byte length prefix capped at 64 KB, checked *before* allocation;
+   malformed JSON rejected before any processing.
+2. **Caller identity** (per connection, fail-closed) — the connecting process must
+   be live, not the broker itself, in the broker's **logon session**, running as
+   the **same user SID** (OpenProcess/OpenProcessToken/GetTokenInformation), and
+   its image must live under the broker's own installation directory (sibling
+   product binaries). Rejections log a detail; the client only ever sees the
+   generic "Caller not authorized."
+3. **Pipe DACL** — installing user + Administrators + LocalSystem only (no
+   Everyone/Network).
+4. **Signature** — HMAC over `{Plan, ApprovalId, Nonce, Timestamp, ValidateOnly}`
+   so the validate-only bit cannot be flipped after signing.
+5. **Timestamp** — ±5 minutes (past and future).
+6. **Replay** — nonce tracked with **age-based expiry** (retention ≥ 2× skew;
+   never a blind clear).
+7. **Allow-list** — fixed catalog of six operations; anything else is rejected.
+8. **Reversibility honesty** — the catalog is the authority; a client-declared
+   value that disagrees is rejected (no false "automatic" claims).
+9. **Parameter bounds** — length caps, control-character ban, pid parsing,
+   `\Microsoft\` task-path guard, power-plan name allow-list, 16-parameter cap.
+10. **Risk floor** — each operation has a minimum declared risk; callers may
+    declare *higher* risk only, never lower (a client cannot talk the safety gate
+    down).
+11. **SafetyEngine re-evaluation** inside the broker (defense in depth).
+12. **Serialized execution** — accept loop awaits the handler (no
+    fire-and-forget race) and execution runs behind a `SemaphoreSlim`.
+
+### Uninstall execution (no shell)
+
+`UninstallApplication` parses the registry uninstall string explicitly (quoted
+executable / `MsiExec.exe` pattern / rooted `.exe` only) and launches the real
+binary — never `cmd.exe /c` — then verifies the uninstall entry is gone before
+reporting success.
+
+### Accepted residual risk
+
+Same-user malware that can write into the installation directory can impersonate
+the product binary and pass identity checks. It remains bounded by items 4-12:
+six allow-listed operations, explicit parameters, no shell, hard deny-list.
+
+### Test coverage
+
+`tests/SystemGuardian.Windows.Tests/BrokerSecurityTests.cs`: tamper, flipped
+validate-only, wrong key, expired timestamp, replay, allow-list, reversibility
+honesty, risk floor, parameter bounds, malformed nonce, frame cap, identity
+rejection (unit + live pipe), and a positive end-to-end execution of an
+allow-listed HKCU change.

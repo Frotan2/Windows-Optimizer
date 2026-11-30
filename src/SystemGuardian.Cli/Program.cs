@@ -4,6 +4,7 @@ using SystemGuardian.Core.Abstractions;
 using SystemGuardian.Core.Models;
 using SystemGuardian.Core.Monitoring;
 using SystemGuardian.Core.Platform.Windows;
+using SystemGuardian.PrivilegeBroker;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -63,6 +64,12 @@ try
             Console.WriteLine($"{preview.Items.Count} eligible files; {preview.Items.Sum(f => f.SizeBytes) / 1048576.0:N2} MiB logical size.");
             Console.WriteLine(preview.Limited ? "Preview was bounded. No files changed." : "No files changed. Use the app to select and confirm.");
             return;
+        case "broker-exec":
+            await BrokerExecAsync(validateOnly: false, args.Skip(1).ToArray());
+            return;
+        case "broker-validate":
+            await BrokerExecAsync(validateOnly: true, args.Skip(1).ToArray());
+            return;
     }
 
     var dataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SystemGuardian");
@@ -94,8 +101,11 @@ try
         case "recovery-verify":
             await RecoveryVerifyAsync(sp);
             break;
+        case "recovery-recover":
+            await RecoveryRecoverAsync(sp);
+            break;
         default:
-            Console.WriteLine("Usage: guardian <audit|recommend|cleanup-preview|safety-policy|enable-audit|disable-audit|audit-status|recovery-list|recovery-undo <id>|recovery-verify>");
+            Console.WriteLine("Usage: guardian <audit|recommend|cleanup-preview|safety-policy|enable-audit|disable-audit|audit-status|recovery-list|recovery-undo <id>|recovery-verify|recovery-recover|broker-exec <Key> [k=v...]|broker-validate <Key> [k=v...]>");
             Environment.ExitCode = 2;
             break;
     }
@@ -113,6 +123,84 @@ static async Task AuditAsync(IServiceProvider sp)
     Console.WriteLine($"CPU={Format(snap.Numeric(MetricKind.CpuUsagePercent))} RAM={Format(snap.Numeric(MetricKind.RamUsedPercent))} " +
                       $"Processes={snap.Processes.Count} Startup={snap.StartupItems.Count} Apps={snap.InstalledApps.Count}");
     Console.WriteLine("Security status: open Windows Security for authoritative information; this preview does not certify protection.");
+}
+
+static async Task RecoveryRecoverAsync(IServiceProvider sp)
+{
+    await sp.GetRequiredService<IPersistenceStore>().InitializeAsync();
+    var engine = sp.GetRequiredService<IRecoveryEngine>();
+    var touched = await engine.RecoverInterruptedAsync();
+    if (touched.Count == 0)
+    {
+        Console.WriteLine("No interrupted transactions found; nothing to recover.");
+        return;
+    }
+    foreach (var r in touched)
+        Console.WriteLine($"{r.Id}: {r.State} — {r.StateDetail}");
+}
+
+/// <summary>
+/// Send a signed request through the privilege broker. Reserved parameters:
+/// <c>risk=</c> and <c>reversibility=</c> set the caller declaration the broker
+/// validates against its own catalog (the broker rejects under-declared risk and
+/// dishonest reversibility, and explains the required value).
+/// </summary>
+static async Task BrokerExecAsync(bool validateOnly, string[] rest)
+{
+    if (rest.Length == 0)
+    {
+        Console.Error.WriteLine("Usage: guardian broker-exec|broker-validate <OperationKey> [risk=<Level>] [reversibility=<Mode>] [name=value ...]");
+        Environment.ExitCode = 2;
+        return;
+    }
+    var key = rest[0];
+    var risk = RiskLevel.High;      // >= every catalog floor; never Denied by safety
+    var reversibility = Reversibility.Automatic;
+    var parameters = new Dictionary<string, string>();
+    foreach (var pair in rest.Skip(1))
+    {
+        var idx = pair.IndexOf('=');
+        if (idx <= 0) { Console.Error.WriteLine($"Invalid parameter '{pair}'; expected name=value."); Environment.ExitCode = 2; return; }
+        var name = pair[..idx];
+        var value = pair[(idx + 1)..];
+        if (name.Equals("risk", StringComparison.OrdinalIgnoreCase))
+        {
+            if (!Enum.TryParse<RiskLevel>(value, ignoreCase: true, out risk))
+            { Console.Error.WriteLine($"Unknown risk '{value}'."); Environment.ExitCode = 2; return; }
+        }
+        else if (name.Equals("reversibility", StringComparison.OrdinalIgnoreCase))
+        {
+            if (!Enum.TryParse<Reversibility>(value, ignoreCase: true, out reversibility))
+            { Console.Error.WriteLine($"Unknown reversibility '{value}'."); Environment.ExitCode = 2; return; }
+        }
+        else parameters[name] = value;
+    }
+
+    var plan = new OperationPlan
+    {
+        OperationKey = key,
+        DisplayName = (validateOnly ? "Validate " : "Execute ") + key,
+        Risk = risk,
+        RequiredPrivilege = PrivilegeRequirement.Elevated,
+        Reversibility = reversibility,
+        Parameters = parameters
+    };
+    using var client = new BrokerClient();
+    if (validateOnly)
+    {
+        var validation = await client.ValidateAsync(plan);
+        var text = string.Join("; ", validation.Reasons);
+        Console.WriteLine(validation.Allowed ? $"OK: {text}" : $"REFUSED: {text}");
+        if (!validation.Allowed) Environment.ExitCode = 3;
+    }
+    else
+    {
+        var result = await client.ExecuteAsync(plan, Guid.NewGuid().ToString("N"));
+        Console.WriteLine(result.Success ? $"OK: {result.Message}" : $"REFUSED: {result.Message}");
+        if (result.Metrics is not null)
+            foreach (var (k, v) in result.Metrics) Console.WriteLine($"  {k}={v}");
+        if (!result.Success) Environment.ExitCode = 3;
+    }
 }
 
 static async Task RecommendAsync(IServiceProvider sp)
