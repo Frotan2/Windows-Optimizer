@@ -20,6 +20,12 @@ public sealed record Recommendation
     /// <summary>What the user can expect, expressed honestly (no guarantees).</summary>
     public string ExpectedBenefit { get; init; } = string.Empty;
 
+    /// <summary>Root cause and its actual impact, with live evidence values.</summary>
+    public string ActualImpact { get; init; } = string.Empty;
+
+    /// <summary>How the improvement will be verified after the action.</summary>
+    public string MeasurableOutcome { get; init; } = string.Empty;
+
     public RiskLevel Risk { get; init; }
     public ConfidenceLevel Confidence { get; init; }
     public Reversibility Reversibility { get; init; }

@@ -2,7 +2,7 @@
 
 | Capability | Windows 10 21H2+ | Windows 11 21H2+ | Windows Server 2019+ | Notes |
 |---|---|---|---|---|
-| Core engine / UI (WinUI 3) | ✅ | ✅ | ⚠️ (no WinUI shell) | Server: headless/Cli/Service only. |
+| Core engine / UI (WPF) | ✅ | ✅ | ⚠️ (no desktop shell) | Server: headless/Cli/Service only. |
 | CIM/WMI monitoring | ✅ | ✅ | ✅ | MI CIM preferred over legacy `System.Management`. |
 | Performance Counters | ✅ | ✅ | ✅ | Some counters absent on Server Core. |
 | ETW tracing | ✅ | ✅ | ✅ | Decoding limited to safe, documented providers. |
@@ -17,13 +17,13 @@
 
 ## Editions
 - **Home / Pro / Enterprise / Education**: full feature set.
-- **Server (Desktop Experience)**: full minus WinUI shell (use Cli/Service).
+- **Server (Desktop Experience)**: full minus the desktop shell (use Cli/Service).
 - **Server Core / Nano**: Cli + Service only; UI excluded.
 
 ## Privilege model
 | Component | Runs as |
 |---|---|
-| `SystemGuardian.App` (UI) | Standard user (no elevation prompt on launch). |
+| `SystemGuardian.Desktop` (UI) | Standard user (no elevation prompt on launch). |
 | `SystemGuardian.Service` (agent) | `LocalService` / virtual account (standard). |
 | `SystemGuardian.PrivilegeBroker` | Elevated, on-demand, code-signed, allow-listed. |
 

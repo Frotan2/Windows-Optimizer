@@ -5,9 +5,13 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
 using Microsoft.Extensions.Logging.Abstractions;
+using SystemGuardian.Core.Configuration;
+using SystemGuardian.Core.Diagnostics;
+using SystemGuardian.Core.Monitoring;
 using SystemGuardian.Core.Decisions;
 using SystemGuardian.Core.Models;
 using SystemGuardian.Core.Persistence;
+using SystemGuardian.Core.Profiles;
 using SystemGuardian.Core.Platform.Windows;
 using SystemGuardian.Core.Recovery;
 using SystemGuardian.Core.Safety;
@@ -21,10 +25,13 @@ public partial class MainWindow : Window
     private readonly PowerPlanManager _power = new();
     private readonly StartupManager _startup = new();
     private readonly SqliteStore _store;
+    private readonly TransactionJournal _journal;
     private readonly RecoveryEngine _recovery;
     private IReadOnlyList<AppInventoryItem> _apps = Array.Empty<AppInventoryItem>();
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(15) };
     private TempCleanupPreview? _preview;
+    private GuardianSettings _settings = new();
+    private readonly ProfileManager _profiles = new(NullLogger<ProfileManager>.Instance);
     private CancellationTokenSource? _diskScan;
     private bool _refreshing, _busy, _closed;
     private static string DataDir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SystemGuardian");
@@ -35,11 +42,12 @@ public partial class MainWindow : Window
         DiskRoot.Text = Path.GetPathRoot(Environment.SystemDirectory) ?? Environment.SystemDirectory;
         Hardware.Text = $"{Environment.MachineName}  •  Windows {Environment.OSVersion.Version.Build}  •  {Environment.ProcessorCount} logical processors";
         _store = new SqliteStore(Path.Combine(DataDir, "guardian.db"), NullLogger<SqliteStore>.Instance);
+        _journal = new TransactionJournal(Path.Combine(DataDir, "transactions.jsonl"), NullLogger<TransactionJournal>.Instance);
         _recovery = new RecoveryEngine(
             _store,
             _platform,
             NullLogger<RecoveryEngine>.Instance,
-            new TransactionJournal(Path.Combine(DataDir, "transactions.jsonl"), NullLogger<TransactionJournal>.Instance),
+            _journal,
             new OperationExecutorRegistry(new IOperationExecutor[]
             {
                 new StartupItemExecutor(),
@@ -52,6 +60,8 @@ public partial class MainWindow : Window
         {
             try { await _store.InitializeAsync(); }
             catch (Exception ex) { Status.Text = "Recovery store unavailable: " + ex.Message; }
+            try { await LoadSettingsUiAsync(); }
+            catch (Exception ex) { SettingsStatus.Text = "Settings unavailable: " + ex.Message; }
             try
             {
                 // Reconcile anything a previous session left interrupted BEFORE
@@ -176,6 +186,124 @@ public partial class MainWindow : Window
         }
         catch (Exception ex) { ReviewSummary.Text = "Review failed: " + ex.Message; }
         finally { _busy = false; }
+    }
+
+    // ---- Settings & Auto Guardian state --------------------------------
+    private async Task LoadSettingsUiAsync()
+    {
+        _settings = await _store.GetSettingsAsync();
+        GuardianEnabled.IsChecked = _settings.BackgroundAgentEnabled;
+        GuardianAgentStatus.Text = _settings.BackgroundAgentEnabled
+            ? "Background agent will run: monitor → diagnose → record, deferring to heavy workloads."
+            : "Background agent is off. Scheduled audit and approved policies still work when enabled.";
+        GuardianStatus.Text = _settings.BackgroundAgentEnabled
+            ? "Auto Guardian: ON — safe background monitoring is enabled."
+            : "Auto Guardian: OFF — enable it in the Auto Guardian tab.";
+        ProfileCombo.ItemsSource = ProfileDefinition.All;
+        ProfileCombo.SelectedItem = ProfileDefinition.For(_settings.ActiveProfile);
+        RefreshProtectedApps();
+        TempRetentionBox.Text = _settings.TempRetentionDays.ToString();
+        TelemetryCheck.IsChecked = _settings.TelemetryEnabled;
+        SettingsStatus.Text = "Settings loaded.";
+    }
+
+    private void RefreshProtectedApps()
+    {
+        ProtectedAppsList.ItemsSource = null;
+        ProtectedAppsList.ItemsSource = _settings.Protection.AppNames.OrderBy(a => a, StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    private async void SelfTest_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy) return;
+        _busy = true; Status.Text = "Running system self-test...";
+        try
+        {
+            var hub = new MonitoringHub(_platform, NullLogger<MonitoringHub>.Instance);
+            var engine = new DecisionEngine(DecisionEngine.DefaultRules(), NullLogger<DecisionEngine>.Instance);
+            var report = await SelfTest.RunAsync(hub, _store, engine, _journal);
+            Directory.CreateDirectory(DataDir);
+            var path = Path.Combine(DataDir, "selftest-report.json");
+            await File.WriteAllTextAsync(path, JsonSerializer.Serialize(report, new JsonSerializerOptions { WriteIndented = true }));
+            var body = string.Join("\n", report.Checks.Select(c => $"[{c.Status.ToUpperInvariant()}] {c.Name}: {c.Detail}"));
+            MessageBox.Show(
+                body + $"\n\nOwn process: CPU {report.OwnCpuPercent}% \u2022 RAM {report.OwnWorkingSetMB} MB \u2022 {report.LogicalProcessors} logical processors" +
+                (report.AllPassed ? "\n\nSELFTEST PASS" : "\n\nSELFTEST FAIL") + $"\n\nReport: {path}",
+                "System self-test",
+                MessageBoxButton.OK,
+                report.AllPassed ? MessageBoxImage.Information : MessageBoxImage.Warning);
+            Status.Text = report.AllPassed
+                ? "Self-test passed. Report saved to " + path
+                : "Self-test reported failures. See the report for details.";
+        }
+        catch (Exception ex) { Status.Text = "Self-test failed: " + ex.Message; }
+        finally { _busy = false; }
+    }
+
+    private async void SettingsLoad_Click(object sender, RoutedEventArgs e)
+    {
+        try { await LoadSettingsUiAsync(); }
+        catch (Exception ex) { SettingsStatus.Text = "Reload failed: " + ex.Message; }
+    }
+
+    private async void GuardianSave_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            _settings.BackgroundAgentEnabled = GuardianEnabled.IsChecked == true;
+            await _store.SaveSettingsAsync(_settings);
+            GuardianAgentStatus.Text = _settings.BackgroundAgentEnabled
+                ? "Saved. Background agent will run: monitor → diagnose → record, deferring to heavy workloads."
+                : "Saved. Background agent is off.";
+            GuardianStatus.Text = _settings.BackgroundAgentEnabled
+                ? "Auto Guardian: ON — safe background monitoring is enabled."
+                : "Auto Guardian: OFF — enable it in the Auto Guardian tab.";
+            Status.Text = "Auto Guardian state saved.";
+        }
+        catch (Exception ex) { GuardianAgentStatus.Text = "Save failed: " + ex.Message; }
+    }
+
+    private void ProtectedAdd_Click(object sender, RoutedEventArgs e)
+    {
+        var name = ProtectedAppInput.Text?.Trim();
+        if (string.IsNullOrEmpty(name)) return;
+        _settings.Protection.AppNames.Add(name);
+        ProtectedAppInput.Text = string.Empty;
+        RefreshProtectedApps();
+        SettingsStatus.Text = "Application added. Select Save settings to persist.";
+    }
+
+    private void ProtectedRemove_Click(object sender, RoutedEventArgs e)
+    {
+        if (ProtectedAppsList.SelectedItem is not string name) return;
+        _settings.Protection.AppNames.Remove(name);
+        RefreshProtectedApps();
+        SettingsStatus.Text = "Application removed. Select Save settings to persist.";
+    }
+
+    private async void SettingsSave_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            if (ProfileCombo.SelectedItem is ProfileDefinition def)
+            {
+                _settings.ActiveProfile = def.Profile;
+                await _profiles.SetProfileAsync(def.Profile);
+            }
+            if (int.TryParse(TempRetentionBox.Text?.Trim(), out var days) && days is >= 1 and <= 365)
+                _settings.TempRetentionDays = days;
+            else
+            { SettingsStatus.Text = "Temp retention must be between 1 and 365 days."; return; }
+            _settings.TelemetryEnabled = TelemetryCheck.IsChecked == true;
+            _settings.Protection = _settings.Protection with
+            {
+                AppNames = new HashSet<string>(_settings.Protection.AppNames, StringComparer.OrdinalIgnoreCase)
+            };
+            await _store.SaveSettingsAsync(_settings);
+            SettingsStatus.Text = "Settings saved.";
+            Status.Text = "Settings saved.";
+        }
+        catch (Exception ex) { SettingsStatus.Text = "Save failed: " + ex.Message; }
     }
 
     private void History_Click(object sender, RoutedEventArgs e)

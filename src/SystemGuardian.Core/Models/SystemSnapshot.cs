@@ -17,7 +17,8 @@ public sealed record SystemSnapshot(
     SecurityStatus Security,
     UpdateStatus Updates,
     ReliabilityInfo Reliability,
-    IReadOnlyList<DriverInfo> Drivers)
+    IReadOnlyList<DriverInfo> Drivers,
+    IReadOnlyList<ProjectInfo> Projects)
 {
     /// <summary>Convenience accessor for a single metric kind (first match).</summary>
     public MetricSample? GetMetric(MetricKind kind) => Metrics.FirstOrDefault(m => m.Kind == kind);

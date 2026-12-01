@@ -23,5 +23,6 @@ public enum MetricKind
     ProcessCount,
     StartupItemCount,
     ThermalThrottling,
-    Unknown
+    Unknown,
+    GpuMemoryTotalMB
 }

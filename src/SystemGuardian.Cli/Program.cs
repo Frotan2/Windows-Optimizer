@@ -1,6 +1,7 @@
 using SystemGuardian.Cli;
 using SystemGuardian.Core;
 using SystemGuardian.Core.Abstractions;
+using SystemGuardian.Core.Diagnostics;
 using SystemGuardian.Core.Models;
 using SystemGuardian.Core.Monitoring;
 using SystemGuardian.Core.Platform.Windows;
@@ -86,6 +87,10 @@ try
         case "audit":
             await AuditAsync(sp);
             break;
+        case "selftest":
+            await sp.GetRequiredService<IPersistenceStore>().InitializeAsync();
+            await SelfTestAsync(sp);
+            break;
         case "recommend":
             await sp.GetRequiredService<IPersistenceStore>().InitializeAsync();
             await RecommendAsync(sp);
@@ -105,7 +110,7 @@ try
             await RecoveryRecoverAsync(sp);
             break;
         default:
-            Console.WriteLine("Usage: guardian <audit|recommend|cleanup-preview|safety-policy|enable-audit|disable-audit|audit-status|recovery-list|recovery-undo <id>|recovery-verify|recovery-recover|broker-exec <Key> [k=v...]|broker-validate <Key> [k=v...]>");
+            Console.WriteLine("Usage: guardian <selftest|audit|recommend|cleanup-preview|safety-policy|enable-audit|disable-audit|audit-status|recovery-list|recovery-undo <id>|recovery-verify|recovery-recover|broker-exec <Key> [k=v...]|broker-validate <Key> [k=v...]>");
             Environment.ExitCode = 2;
             break;
     }
@@ -212,8 +217,32 @@ static async Task RecommendAsync(IServiceProvider sp)
     var protection = await store.GetProtectionListAsync();
     var recs = await decisions.AnalyzeAsync(snap, protection);
     foreach (var r in recs)
+    {
         Console.WriteLine($"[{r.Risk}/{r.Confidence}] {r.Title} — {r.Reason}");
+        if (!string.IsNullOrWhiteSpace(r.ActualImpact)) Console.WriteLine($"  Impact: {r.ActualImpact}");
+        if (!string.IsNullOrWhiteSpace(r.MeasurableOutcome)) Console.WriteLine($"  Verify: {r.MeasurableOutcome}");
+    }
     if (recs.Count == 0) Console.WriteLine("No recommendations at this time.");
+}
+
+static async Task SelfTestAsync(IServiceProvider sp)
+{
+    var hub = sp.GetRequiredService<MonitoringHub>();
+    var store = sp.GetRequiredService<IPersistenceStore>();
+    var engine = sp.GetRequiredService<IDecisionEngine>();
+    var journal = sp.GetRequiredService<SystemGuardian.Core.Recovery.TransactionJournal>();
+    var report = await SelfTest.RunAsync(hub, store, engine, journal);
+    foreach (var c in report.Checks)
+        Console.WriteLine($"[{c.Status.ToUpperInvariant(),4}] {c.Name}: {c.Detail}");
+    Console.WriteLine($"Own process: CPU {report.OwnCpuPercent}% \u2022 RAM {report.OwnWorkingSetMB} MB");
+    Console.WriteLine($"Machine {report.Machine} \u2022 Windows build {report.OsBuild} \u2022 {report.LogicalProcessors} logical processors");
+    Console.WriteLine(report.AllPassed ? "SELFTEST PASS" : "SELFTEST FAIL");
+    var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SystemGuardian");
+    Directory.CreateDirectory(dir);
+    var path = Path.Combine(dir, "selftest-report.json");
+    await File.WriteAllTextAsync(path, System.Text.Json.JsonSerializer.Serialize(report, new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
+    Console.WriteLine("Report: " + path);
+    if (!report.AllPassed) Environment.ExitCode = 1;
 }
 
 static async Task RecoveryListAsync(IServiceProvider sp)

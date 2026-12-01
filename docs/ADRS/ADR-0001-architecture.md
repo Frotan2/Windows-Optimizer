@@ -10,7 +10,9 @@ requires a production-grade, measurable, safe Windows product.
 
 ## Decision
 - **C# / .NET 8 LTS** as the primary stack (supported, long-lived, native Windows).
-- **WinUI 3** for the desktop UI (Fluent Design, modern, packaged or unpackaged).
+- **WPF** for the desktop UI (native, lightweight, self-contained). *Amended: an
+  earlier WinUI 3 decision was reversed — the WinUI source was removed after a
+  capability-parity audit showed the installer has always shipped WPF.*
 - Keep the **platform-independent core** free of Windows APIs so it is unit-tested
   on any OS; isolate Windows-specific code in `net8.0-windows` projects.
 - Use **CIM/WMI (MI)**, Performance Counters, ETW, Task Scheduler, and System

@@ -69,14 +69,16 @@ public sealed class MonitoringHub
         var updTask = Safe("updates", _ => _platform.CollectUpdatesAsync(cancellationToken), new UpdateStatus(false, null, 0, null));
         var relTask = Safe("reliability", _ => _platform.CollectReliabilityAsync(cancellationToken), new ReliabilityInfo(null, 0, Array.Empty<string>()));
         var drvTask = Safe("drivers", _ => _platform.CollectDriversAsync(cancellationToken), (IReadOnlyList<DriverInfo>)Array.Empty<DriverInfo>());
+        var prjTask = Safe("projects", _ => Task.Run(() => (IReadOnlyList<ProjectInfo>)Intelligence.ProjectScanner.Scan(cancellationToken: cancellationToken), cancellationToken), (IReadOnlyList<ProjectInfo>)Array.Empty<ProjectInfo>());
 
-        await Task.WhenAll(metricsTask, appsTask, startupTask, servicesTask, tasksTask, procTask, disksTask, battTask, secTask, updTask, relTask, drvTask)
+        await Task.WhenAll(metricsTask, appsTask, startupTask, servicesTask, tasksTask, procTask, disksTask, battTask, secTask, updTask, relTask, drvTask, prjTask)
             .ConfigureAwait(false);
 
         var snapshot = new SystemSnapshot(
             started,
             await metricsTask, await appsTask, await startupTask, await servicesTask, await tasksTask,
-            await procTask, await disksTask, await battTask, await secTask, await updTask, await relTask, await drvTask);
+            await procTask, await disksTask, await battTask, await secTask, await updTask, await relTask, await drvTask,
+            await prjTask);
 
         var elapsed = (DateTimeOffset.UtcNow - started).TotalMilliseconds;
         if (elapsed > _budget.MaxCollectionMs)

@@ -7,7 +7,7 @@ Baseline 0e706d76: Core tests, static analysis, CodeQL and every C# build passed
 - Canonical unsigned audit-only installer, per-user/no elevation, self-contained app and CLI. Mandatory installer existence and disposable-runner install/audit/recommend/uninstall smoke test. No automatic deletion of user data on uninstall.
 - Remove PR-comment write requests; rely on logs/artifacts. No automatic release publication.
 ## Remaining release blockers
-- Fresh CI and installation evidence; interactive WinUI test on clean Windows; actual target hardware and resource budgets.
+- Fresh CI and installation evidence; interactive WPF test on clean Windows; actual target hardware and resource budgets.
 - Background automation, real emergency stop across processes, authenticated broker, verified inverse operations and rollback, safe cleanup, performance profiles, hardware telemetry, signed update chain.
 - Do not present the preview as a full optimizer or signed stable product. No physical laptop changes authorized by this repository work.
 
@@ -128,7 +128,7 @@ enforced. No fabricated metrics, no fake success. Two concrete defects were fixe
   integration tests + Pester on `windows-latest`). The agent could NOT be built, run, or
   exercised on physical hardware in this Linux sandbox: there is no .NET SDK, no PowerShell,
   and no Windows runtime here. Runtime/UI/hardware behavior (RTX 4060 GPU, power plans,
-  installer, interactive WinUI) therefore remains **unverified by execution** and is not
+  installer, interactive desktop UI) therefore remains **unverified by execution** and is not
   claimed as tested.
 - Genuinely incomplete areas (unchanged, still documented as such): verified inverse
   operations / general app-service rollback, authenticated broker caller identity, broad
@@ -162,3 +162,46 @@ Intelligent System Guardian Finalization, Phase 2. Everything below is implement
 **Documented residual risk** (docs/THREAT_MODEL.md): same-user malware that can write into the installation directory can impersonate the product binary; it remains bounded by signature, allow-list, parameter bounds, risk floor, safety re-evaluation and the hard deny-list — never arbitrary command execution.
 
 CI evidence for Phase 2 (PR #28 head 8d0893a): Windows build + Pester run 46517853257 job 142198225833 passed in 3m34s (all projects with TreatWarningsAsErrors, Windows tests including all 16 BrokerSecurityTests pipe/identity facts and 7 recovery executor facts, Pester, Setup.exe, install/audit smoke), Core unit tests job 142198226426 passed (journal crash-consistency + interrupted-transaction + journey facts), Static analysis job 142198226275 passed, CodeQL run 46517853255 job 142198224946 passed in 4m5s, upgrade test job 142200513336 passed in 3m26s. Compile/CI fixes required along the way: missing Safety using; inbox NamedPipeServerStreamAcl.Create buffer-size parameters; QueryFullProcessImageName instead of the nonexistent Process.Path; GetNamedPipeClientProcessId P/Invoke; record snapshot before mutation in RecoverInterruptedAsync; RequestEnvelope ValidateOnly named-arg casing; Logging.Console/STJ aligned to the .NET 8 line (testhost MissingMethodException); ephemeral RequestSigner for the wrong-key test; probe child process for identity path/session tests; CreateSubKey for the HKCU test value; CS1674 in CLI broker-exec.
+
+## Phase 3 + final simplification (PR #29, pending CI)
+
+Intelligent System Guardian Finalization: the intelligence engine restored and
+the product simplified to one shipped UI. Verification is Windows CI only.
+
+### Diagnosis model (restored after branch loss — commit f3a32f8)
+- [x] `Recommendation` carries **ActualImpact** (root cause with live evidence) and
+      **MeasurableOutcome** (how improvement is verified).
+- [x] **10 seed rules**; `Phase3IntelligenceTests` enforces all seven required
+      diagnosis fields on a fixture exercising the whole rule set.
+- [x] New rules: `gpu-pressure` (VRAM ≥85% / GPU core ≥95%, validated readings only),
+      `thermal-pressure` (CPU ≥90°C / GPU ≥88°C, ACPI Estimated), `project-activity`
+      (disk pressure ∧ recent project activity; never proposes deleting project data).
+- [x] `ProjectScanner`: bounded read-only scan feeding `SystemSnapshot.Projects`
+      through the MonitoringHub; per-project failures isolated.
+- [x] `SensorMetrics`: PDH GPU counters + registry VRAM + CIM ACPI thermal with
+      status/range validation; honest Unavailable gaps; GPU temp stays Unsupported.
+      Adapter merges sensor samples; NativeMetrics no longer hard-codes gaps.
+- [x] CLI `recommend` prints Impact/Verify; Desktop renders the new fields.
+
+### Simplification (commit 0b3f2e2)
+- [x] Capability-parity audit: installer ships WPF `SystemGuardian.Desktop`;
+      WinUI `SystemGuardian.App` was never packaged → ported its unique settings
+      (profile, protected apps, temp retention, telemetry) + Auto Guardian
+      enable/stop into Desktop and removed the WinUI project, WindowsAppSDK and
+      CommunityToolkit dependencies, CI step and solution entries.
+- [x] Single five-section UI: Dashboard · Performance · Storage & Apps ·
+      Auto Guardian · Settings & Recovery — all handlers/x:Names/automation ids
+      preserved.
+- [x] Removed never-built WiX `Product.wxs`, MSIX `Package.appxmanifest`,
+      stale `docs/ROADMAP.md`, unused packages (Options,
+      Configuration.Abstractions, PerformanceCounter); docs refreshed;
+      version set to 0.7.0.
+
+### One-click self-test (spec §11)
+- [x] `guardian selftest` and Desktop "Run system self-test": snapshot collection,
+      diagnosis engine, sensor honesty invariant, settings persistence, recovery
+      journal, safety policy, GPU/thermal surface, own CPU/RAM — each line
+      measured or explicitly skipped; JSON report written to
+      `%LOCALAPPDATA%\SystemGuardian\selftest-report.json`. Non-zero exit on
+      failure. Real-hardware results are NOT claimed until run on the owner's
+      laptop.
