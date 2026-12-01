@@ -5,9 +5,14 @@
     <UseWPF>true</UseWPF>
     <AssemblyName>SystemGuardian</AssemblyName>
     <RootNamespace>SystemGuardian.Desktop</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\SystemGuardian.Core\SystemGuardian.Core.csproj" />
     <ProjectReference Include="..\SystemGuardian.Platform.Windows\SystemGuardian.Platform.Windows.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Shared source: the same least-privilege audit runner used by the windowless worker. -->
+    <Compile Include="..\SystemGuardian.Cli\ScheduledAudit.cs" Link="ScheduledAudit.cs" />
   </ItemGroup>
 </Project>

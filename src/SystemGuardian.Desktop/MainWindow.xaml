@@ -101,7 +101,7 @@
               <WrapPanel><Button Content="Refresh applications" Click="Apps_Click"/><Button Content="Windows Installed apps" Tag="ms-settings:appsfeatures" Click="Settings_Click"/></WrapPanel>
               <TextBox x:Name="AppFilter" TextChanged="AppFilter_Changed" Margin="0,0,0,10" AutomationProperties.Name="Filter installed applications"/>
               <DataGrid x:Name="AppsGrid" IsReadOnly="True" CanUserAddRows="False" AutoGenerateColumns="False" Height="360">
-                <DataGrid.Columns><DataGridTextColumn Header="Application" Binding="{Binding Name}" Width="2*"/><DataGridTextColumn Header="Publisher" Binding="{Binding Publisher}" Width="*"/><DataGridTextColumn Header="Version" Binding="{Binding Version}" Width="*"/><DataGridTextColumn Header="Reported size" Binding="{Binding Size}" Width="*"/></DataGrid.Columns>
+                <DataGrid.Columns><DataGridTextColumn Header="Application" Binding="{Binding Name}" Width="2*"/><DataGridTextColumn Header="Publisher" Binding="{Binding Publisher}" Width="*"/><DataGridTextColumn Header="Version" Binding="{Binding Version}" Width="*"/><DataGridTextColumn Header="Reported size" Binding="{Binding Size}" Width="*"/><DataGridTextColumn Header="Last used" Binding="{Binding LastUsed}" Width="*"/></DataGrid.Columns>
               </DataGrid>
               <TextBlock x:Name="AppsStatus" Text="Select Refresh applications." Margin="0,10"/>
               <TextBlock Text="Uninstall leftovers (review hint)" Style="{StaticResource Section}"/>
@@ -154,7 +154,8 @@
             <TextBlock Text="Background Auto Guardian" FontSize="18" FontWeight="SemiBold"/>
             <TextBlock Text="When enabled, the background agent samples system state on an adaptive cadence, diagnoses real issues, records them, and only ever prepares safe reversible actions for your approval. It defers to gaming, rendering, meetings, low battery and thermal throttling, and works fully offline." Margin="0,8,0,10"/>
             <CheckBox x:Name="GuardianEnabled" Content="Enable automatic background maintenance" FontWeight="SemiBold" Margin="0,0,0,8"/>
-            <WrapPanel><Button Content="Save guardian state" Click="GuardianSave_Click" AutomationProperties.AutomationId="GuardianSave"/><Button Content="Check scheduled audit" Tag="audit-status" Click="Audit_Click"/></WrapPanel>
+            <WrapPanel><Button Content="Save guardian state" Click="GuardianSave_Click" AutomationProperties.AutomationId="GuardianSave"/><Button Content="Check scheduled audit" Tag="audit-status" Click="Audit_Click"/><Button Content="Emergency stop all maintenance" Click="EmergencyStop_Click" AutomationProperties.AutomationId="EmergencyStop"/></WrapPanel>
+            <TextBlock Text="Emergency stop switches off the background agent, removes the scheduled audit, cancels pending cleanups and revokes the temp policy in one step." Foreground="{DynamicResource Muted}" Margin="0,8,0,0"/>
             <TextBlock x:Name="GuardianAgentStatus" Text="Select Save guardian state to apply." Margin="0,8,0,0"/>
           </StackPanel></Border>
           <Border Style="{StaticResource Card}"><StackPanel>
