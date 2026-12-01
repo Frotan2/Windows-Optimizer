@@ -288,7 +288,7 @@ public sealed class GpuPressureRule : IRule
             Evidence = evidence,
             ExpectedBenefit = "Lower GPU pressure improves frame pacing and application responsiveness.",
             ActualImpact = vramPressure
-                ? $"VRAM {usedMiB.Value:0}/{totalMiB.Value:0} MiB used; the GPU will page system memory and stutter."
+                ? $"VRAM {usedMiB!.Value:0}/{totalMiB!.Value:0} MiB used; the GPU will page system memory and stutter."
                 : $"GPU core at {usagePct!.Value:0}%; other GPU work waits in queue.",
             MeasurableOutcome = vramPressure
                 ? "After closing GPU-heavy apps, a resample shows dedicated VRAM below 85% of total."

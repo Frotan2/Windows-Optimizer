@@ -56,9 +56,8 @@ public static class SensorMetrics
     {
         try
         {
-            using var session = Microsoft.Management.Infrastructure.CimSession.Create(
-                Environment.MachineName);
-            var zones = session.QueryInstances(@"root\wmi",
+            using var session = Microsoft.Management.Infrastructure.CimSession.Create(null);
+            var zones = session.QueryInstances(@"root\wmi", "WQL",
                 "SELECT InstanceName, CurrentTemperature FROM MSAcpi_ThermalZoneTemperature");
             double? maxC = null;
             string? source = null;
@@ -121,8 +120,8 @@ public static class SensorMetrics
                 for (var i = 0; i < itemCount; i++)
                 {
                     var item = Marshal.PtrToStructure<PdhCounterValueItem>(buffer + i * stride);
-                    if (item.Value.Cstatus != 0) continue;         // PDH_CSTATUS_VALID
-                    var v = item.Value.DoubleValue;
+                    if (item.FmtValue.Cstatus != 0) continue;      // PDH_CSTATUS_VALID
+                    var v = item.FmtValue.DoubleValue;
                     if (v is < 0 or > 100_000) continue;           // sanity range
                     if (max is null || v > max) max = v;
                 }
