@@ -1,9 +1,9 @@
-using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
@@ -971,8 +971,8 @@ public partial class MainWindow : Window
                     var root = doc.RootElement;
                     var when = root.TryGetProperty("utc", out var utc) && utc.TryGetDateTimeOffset(out var at)
                         ? at.LocalDateTime.ToString("g") : info.LastWriteTime.ToString("g");
-                    var evidence = root.TryGetProperty("evidence", out var ev) && ev.TryGetProperty("VerifiedLogicalBytes", out var vb) && vb.TryGetInt64(out var verified)
-                        ? FormatBytes(verified) : "unverified";
+                    var evidence = root.TryGetProperty("evidence", out var ev) && ev.TryGetProperty("VerifiedLogicalBytes", out var vb) && vb.TryGetInt64(out var verifiedBytes)
+                        ? FormatBytes(verifiedBytes) : "unverified";
                     var deleted = root.TryGetProperty("result", out var res) && res.TryGetProperty("Deleted", out var d) && d.TryGetInt32(out var count)
                         ? count : 0;
                     items.Add($"{when} — {deleted} file(s) deleted, {evidence} readback-confirmed");
