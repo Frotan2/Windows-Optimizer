@@ -87,3 +87,33 @@ jobs:
           gh release create "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --target "$TARGET_SHA" --prerelease \
             --title "System Guardian personal installer ($TARGET_SHA)" --notes-file TEST-REPORT.md \
             SystemGuardian-Setup-x64.exe SHA256SUMS.txt TEST-REPORT.md
+      - name: Publish versioned release (official version tag)
+        if: steps.gates.outputs.ready == 'true'
+        env:
+          CI_RUN: ${{ steps.gates.outputs.ci }}
+          CODEQL_RUN: ${{ steps.gates.outputs.codeql }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The official version is defined by the installer script at this exact
+          # commit; no version here means no versioned release is attempted.
+          ver="$(gh api "repos/$GITHUB_REPOSITORY/contents/installer/SystemGuardian.iss?ref=$TARGET_SHA" --jq '.content' | tr -d '\n' | base64 -d | awk -F'"' '/#define MyAppVersion/{print $2; exit}')"
+          if ! [[ "$ver" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "No release version at this commit; skipping versioned release."
+            exit 0
+          fi
+          tag="v$ver"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Version release $tag already exists; nothing is replaced."
+            exit 0
+          fi
+          cd package
+          test -s SystemGuardian-Setup-x64.exe
+          expected="$(tr -d '\r' < SHA256SUMS.txt | awk 'NF == 2 && $2 == "SystemGuardian-Setup-x64.exe" {print $1}')"
+          [[ "$expected" =~ ^[a-f0-9]{64}$ ]]
+          printf '%s  SystemGuardian-Setup-x64.exe\n' "$expected" | sha256sum --check
+          printf '# System Guardian v%s\n\nSource commit: %s\n\nBuild, tests, install, uninstall, upgrade: %s/%s/actions/runs/%s\nCodeQL: %s/%s/actions/runs/%s\n\nVerify the download by comparing the SHA-256 of SystemGuardian-Setup-x64.exe with SHA256SUMS.txt. Checksums prove download integrity, not publisher identity: this build is unsigned. Real-hardware acceptance is pending — run `guardian selftest` (or the in-app system self-test) on the target machine and review the generated report.\n' \
+            "$ver" "$TARGET_SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$CI_RUN" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$CODEQL_RUN" > VERSION-REPORT.md
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$TARGET_SHA" \
+            --title "System Guardian v$ver" --notes-file VERSION-REPORT.md \
+            SystemGuardian-Setup-x64.exe SHA256SUMS.txt VERSION-REPORT.md
