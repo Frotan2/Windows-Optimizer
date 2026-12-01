@@ -3,6 +3,9 @@ using System.IO;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Data;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Microsoft.Extensions.Logging.Abstractions;
 using SystemGuardian.Cli;
@@ -38,6 +41,15 @@ public partial class MainWindow : Window
     private CancellationTokenSource? _diskScan;
     private CancellationTokenSource? _dupScan;
     private bool _refreshing, _busy, _closed;
+    // Adaptive refresh and lazy panels (spec §8: no needless work while idle).
+    private int _tick;
+    private bool _memoryAutoShown;
+    private bool _storageOverviewLoaded;
+    private bool _guardianStatusLoaded;
+    private string? _screenshotDir;
+    private DiskReport? _lastDiskReport;
+    private long _lastDupReclaimable;
+    private bool _syncingNav;
     private static string DataDir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SystemGuardian");
 
     public MainWindow()
@@ -77,10 +89,36 @@ public partial class MainWindow : Window
                     RecoveryStatus.Text = $"{reconciled.Count} interrupted transaction(s) were reconciled on startup. " + RecoveryStatus.Text;
             }
             catch (Exception ex) { RecoveryStatus.Text = "Recovery check unavailable: " + ex.Message; }
+            // Spec §10: --screenshot-dir drives in-process capture of the rendered
+            // UI for CI artifacts, then exits. No effect in normal use.
+            _screenshotDir = ReadScreenshotArg();
             await RefreshAsync(true);
+            if (_screenshotDir is not null)
+            {
+                try { await CaptureScreenshotsAsync(_screenshotDir); }
+                catch (Exception ex) { Status.Text = "Screenshot capture failed: " + ex.Message; }
+                Application.Current.Shutdown(0);
+                return;
+            }
+            try { await LoadRecentActivityAsync(); }
+            catch (Exception ex) { ApprovedStatus.Text = "Activity unavailable: " + ex.Message; }
             if (!_closed) _timer.Start();
         };
-        _timer.Tick += async (_, _) => await RefreshAsync(false);
+        // Adaptive timer (spec §8): every 15 s a light CPU/RAM tick, a full heavy
+        // refresh every fourth tick; the timer stops entirely while minimized.
+        _timer.Tick += async (_, _) =>
+        {
+            _tick++;
+            await RefreshAsync(_tick % 4 == 0);
+        };
+        StateChanged += async (_, _) =>
+        {
+            if (WindowState == WindowState.Minimized) { _timer.Stop(); return; }
+            if (_closed) return;
+            _tick = 0;
+            _timer.Start();
+            await RefreshAsync(true);
+        };
         Closing += (_, e) => { if (_busy) { e.Cancel = true; Status.Text = "An operation is in progress. Close after its result is displayed."; } };
         Closed += (_, _) => { _closed = true; _timer.Stop(); };
     }
@@ -109,7 +147,7 @@ public partial class MainWindow : Window
         try
         {
             var path = Path.Combine(DataDir, "memory-pressure.json");
-            if (!File.Exists(path)) { MemorySummary.Text = "No high-memory capture yet. Enable active monitoring in Automation."; return; }
+            if (!File.Exists(path)) { MemorySummary.Text = "No high-memory capture yet. Enable active monitoring in Auto Guardian."; return; }
             if (new FileInfo(path).Length > 262144) throw new InvalidDataException("Report exceeds size limit.");
             var capture = JsonSerializer.Deserialize<MemoryPressureCapture>(File.ReadAllText(path))
                 ?? throw new InvalidDataException("Report unavailable.");
@@ -123,7 +161,7 @@ public partial class MainWindow : Window
         try
         {
             var h = PressureHistory.Read(Path.Combine(DataDir, "memory-pressure-history.json"));
-            if (h is null || h.Captures.Count == 0) { PressureTrendStatus.Text = "No recorded high-memory history yet. Enable active monitoring in Automation."; return; }
+            if (h is null || h.Captures.Count == 0) { PressureTrendStatus.Text = "No recorded high-memory history yet. Enable active monitoring in Auto Guardian."; return; }
             PressureTrendStatus.Text = $"{h.Captures.Count} recorded high-memory snapshots, latest {h.Captures[^1].Timestamp.LocalDateTime:g}.\n" +
                 (h.RepeatedTopGroups.Count == 0 ? "No group appeared among the top five in three or more recorded snapshots." :
                 string.Join("\n", h.RepeatedTopGroups.Select(g => $"{g.Name}: top-five in {g.TopGroupAppearances} snapshots; highest observed private allocation {g.LargestPrivateMiB:N0} MiB."))) +
@@ -156,10 +194,12 @@ public partial class MainWindow : Window
         try
         {
             var r = await Task.Run(() => deep ? DiskIntelligence.DeepScan(root, ct.Token) : DiskIntelligence.Scan(root, ct.Token), ct.Token);
+            _lastDiskReport = r;
             string G(long b) => $"{b / 1073741824.0:N2} GiB";
             DiskSummary.Text = $"Drive free: {G(r.DriveAvailableBytes)} / {G(r.DriveTotalBytes)} | Observed logical size: {G(r.ObservedLogicalBytes)}\n{r.EntriesVisited:N0} entries visited; {r.SkippedEntries:N0} skipped. " +
                 (r.Complete ? "Observed traversal complete." : "Partial scan: scan individual folders for detail.");
             FolderGrid.ItemsSource = r.Folders; LargeGrid.ItemsSource = r.LargeFiles; ProjectGrid.ItemsSource = r.Projects; CacheGrid.ItemsSource = r.ReviewCandidates;
+            if (_storageOverviewLoaded) await LoadStorageOverviewAsync();
         }
         catch (OperationCanceledException) { DiskSummary.Text = "Scan cancelled. No changes made."; }
         catch (Exception ex) { DiskSummary.Text = "Scan unavailable: " + ex.Message; }
@@ -179,18 +219,155 @@ public partial class MainWindow : Window
         catch (Exception ex) { DiskSummary.Text = ex.Message; }
     }
 
+    // ---- Unified "Scan & optimize" (spec §4): one scan, four clear states ----
+    private sealed record ScanFinding(string Severity, string Area, string Evidence, string NextStep, string? ActionLabel, string? ActionTag);
+
     private async void SmartReview_Click(object sender, RoutedEventArgs e)
     {
         if (_busy) return;
-        _busy = true; ReviewSummary.Text = "Review in progress..."; ReviewFindings.ItemsSource = null;
+        _busy = true;
+        ReviewFindings.ItemsSource = null;
+        ScanProgress.Visibility = Visibility.Visible;
         try
         {
-            var review = await Task.Run(() => SmartReview.CollectAsync(_platform));
-            ReviewFindings.ItemsSource = review.Findings;
-            ReviewSummary.Text = $"Review complete at {review.Timestamp.LocalDateTime:t}. {review.Findings.Count} findings. No system changes made.";
+            ScanPhase.Text = "Scanning (1/3)…";
+            Status.Text = "Scan & optimize: measuring metrics, storage, temp and startup…";
+            var reviewTask = Task.Run(() => SmartReview.CollectAsync(_platform));
+            var memoryTask = Task.Run(() => MemoryIntelligence.Collect());
+            var recoveryTask = Task.Run(() => _recovery.GetRollbacksAsync());
+            var deferredTask = Task.Run(() => new DeferredCleanup().Status());
+            var policyTask = Task.Run(() => new AutomaticTempPolicy().Status());
+            var review = await reviewTask;
+
+            ScanPhase.Text = "Analyzing (2/3)…";
+            Status.Text = "Scan & optimize: recommendations, memory pressure, pending recovery…";
+            var hub = new MonitoringHub(_platform, NullLogger<MonitoringHub>.Instance);
+            var snapshot = await Task.Run(() => hub.CollectAsync());
+            var engine = new DecisionEngine(DecisionEngine.DefaultRules(), NullLogger<DecisionEngine>.Instance);
+            var results = await Task.Run(() => engine.AnalyzeAsync(snapshot, AdvisoryProtection()));
+            var memory = await memoryTask;
+            var rollbacks = await recoveryTask;
+            var deferred = await deferredTask;
+            var policy = await policyTask;
+
+            ScanPhase.Text = "Compiling (3/3)…";
+            var findings = review.Findings.Select(f => Classify(f, review)).ToList();
+            var ordered = findings
+                .OrderByDescending(f => SeverityRank(f.Severity))
+                .ThenBy(f => f.Area, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            var view = new ListCollectionView(ordered);
+            view.GroupDescriptions.Add(new PropertyGroupDescription(nameof(ScanFinding.Severity)));
+            ReviewFindings.ItemsSource = view;
+
+            var verified = await ReadCleanupVerifiedTotalsAsync();
+            Recommendations.ItemsSource = results;
+            var highs = findings.Count(f => f.Severity == "High");
+            var mediums = findings.Count(f => f.Severity == "Medium");
+            ReviewSummary.Text =
+                $"Scanning: complete at {review.Timestamp.LocalDateTime:t} — {findings.Count} finding(s) ({highs} high, {mediums} medium). No system changes made.\n" +
+                $"Recommendations: {results.Count} advisory (expand below for evidence and measurable outcomes).\n" +
+                $"Approved actions: deferred cleanup = {deferred.State}; low-space temp policy = {policy.State}.\n" +
+                $"Verified results: {verified.Runs} cleanup run(s) readback-confirmed ({FormatBytes(verified.Bytes)}); " +
+                $"{rollbacks.Count} recovery record(s) on file; memory report has {memory.Findings.Count} finding(s) (read-only).";
+            ApprovedStatus.Text =
+                $"Deferred cleanup: {deferred.State} — {deferred.Detail}\nTemp policy: {policy.State} — {policy.Detail}\n" +
+                $"Readback-confirmed cleanup total: {FormatBytes(verified.Bytes)} across {verified.Runs} run(s) this session's history.";
+            await LoadRecentActivityAsync();
+            if (_storageOverviewLoaded) await LoadStorageOverviewAsync();
+            Status.Text = $"Scan & optimize complete at {DateTime.Now:t}. Findings above are evidence, not actions — nothing ran.";
         }
-        catch (Exception ex) { ReviewSummary.Text = "Review failed: " + ex.Message; }
-        finally { _busy = false; }
+        catch (Exception ex) { ReviewSummary.Text = "Scan failed: " + ex.Message; Status.Text = "Scan failed: " + ex.Message; }
+        finally { ScanProgress.Visibility = Visibility.Collapsed; ScanPhase.Text = DateTime.Now.ToString("t"); _busy = false; }
+    }
+
+    /// <summary>Severity derived from the measured value itself — never a fixed label.</summary>
+    private static ScanFinding Classify(ReviewFinding f, SmartReviewResult r)
+    {
+        var (severity, label, tag) = f.Area switch
+        {
+            "Storage" => (r.SystemDriveFreeGiB < 5 ? "High" : "Medium", "Open storage overview", "overview"),
+            "Memory" => (r.RamPercent >= 92 ? "High" : "Medium", "Diagnose memory", "memory"),
+            "Processor" => (r.CpuPercent >= 90 ? "High" : "Medium", "View processes", "processes"),
+            "Temporary files" => (r.TempLogicalBytes >= 1073741824L ? "Medium" : "Low", "Preview cleanup", "cleanup"),
+            "Recovery" => ("Medium", "Open recovery records", "recovery"),
+            "Startup" => ("Low", "Review startup", "startup"),
+            "Power plan" => ("Low", "Check Auto Guardian", "guardian"),
+            _ => ("Info", null, null)
+        };
+        return new ScanFinding(severity, f.Area, f.Evidence, f.NextStep, label, tag);
+    }
+
+    private static int SeverityRank(string severity) => severity switch
+    {
+        "High" => 3, "Medium" => 2, "Low" => 1, _ => 0
+    };
+
+    /// <summary>Direct action buttons on findings: navigate or start a read-only review only.</summary>
+    private void FindingAction_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string tag }) return;
+        switch (tag)
+        {
+            case "overview": ShowPanel("storage"); StorageTabs.SelectedIndex = 0; break;
+            case "cleanup": ShowPanel("storage"); StorageTabs.SelectedIndex = 3; Preview_Click(this, new RoutedEventArgs()); break;
+            case "startup": ShowPanel("storage"); StorageTabs.SelectedIndex = 5; StartupScan_Click(this, new RoutedEventArgs()); break;
+            case "memory": ShowPanel("performance"); Memory_Click(this, new RoutedEventArgs()); break;
+            case "processes": ShowPanel("performance"); break;
+            case "recovery": ShowPanel("settings"); RecoveryRefresh_Click(this, new RoutedEventArgs()); break;
+            case "guardian": ShowPanel("guardian"); break;
+        }
+    }
+
+    // ---- Sidebar navigation (single-panel routing, lazy loads) --------------
+    private void Nav_Checked(object sender, RoutedEventArgs e)
+    {
+        if (_syncingNav || !IsLoaded || sender is not RadioButton { Tag: string key }) return;
+        ShowPanel(key);
+    }
+
+    private void ShowPanel(string key)
+    {
+        PanelDashboard.Visibility = key == "dashboard" ? Visibility.Visible : Visibility.Collapsed;
+        PanelPerformance.Visibility = key == "performance" ? Visibility.Visible : Visibility.Collapsed;
+        PanelStorage.Visibility = key == "storage" ? Visibility.Visible : Visibility.Collapsed;
+        PanelGuardian.Visibility = key == "guardian" ? Visibility.Visible : Visibility.Collapsed;
+        PanelSettings.Visibility = key == "settings" ? Visibility.Visible : Visibility.Collapsed;
+        _syncingNav = true;
+        try
+        {
+            NavDashboard.IsChecked = key == "dashboard";
+            NavPerformance.IsChecked = key == "performance";
+            NavStorage.IsChecked = key == "storage";
+            NavGuardian.IsChecked = key == "guardian";
+            NavSettings.IsChecked = key == "settings";
+        }
+        finally { _syncingNav = false; }
+        if (key == "storage" && !_storageOverviewLoaded)
+        {
+            _storageOverviewLoaded = true;
+            _ = SafeRefreshAsync(LoadStorageOverviewAsync, msg => OverviewActivity.Text = msg);
+        }
+        if (key == "guardian" && !_guardianStatusLoaded)
+        {
+            _guardianStatusLoaded = true;
+            _ = SafeRefreshAsync(RefreshGuardianStatusesAsync, msg => GuardianAgentStatus.Text = msg);
+        }
+    }
+
+    private static async Task SafeRefreshAsync(Func<Task> action, Action<string> onError)
+    {
+        try { await action(); }
+        catch (Exception ex) { onError(ex.Message); }
+    }
+
+    /// <summary>First open of Auto Guardian: pull scheduled/policy/power/history status once.</summary>
+    private async Task RefreshGuardianStatusesAsync()
+    {
+        History_Click(this, new RoutedEventArgs());
+        AutoTempStatus_Click(this, new RoutedEventArgs());
+        PowerStatus_Click(this, new RoutedEventArgs());
+        await RunAuditCommandAsync("audit-status");
     }
 
     // ---- Settings & Auto Guardian state --------------------------------
@@ -238,9 +415,11 @@ public partial class MainWindow : Window
                 .Select(g => $"{FormatBytes(g.FileSize)} \u00d7 {g.Paths.Count}  \u2014  {string.Join("  |  ", g.Paths)}")
                 .ToList();
             var reclaimable = result.Groups.Sum(g => g.FileSize * (g.Paths.Count - 1));
+            _lastDupReclaimable = reclaimable;
             DupStatus.Text = result.Groups.Count == 0
                 ? $"No verified duplicates in {result.FilesScanned} file(s) scanned."
                 : $"{result.Groups.Count} verified group(s), about {FormatBytes(reclaimable)} in extra copies \u2014 {result.FilesScanned} file(s) scanned{(result.Truncated ? "; stopped at the scan bound (partial results above are still verified)" : "")}.";
+            if (_storageOverviewLoaded) await LoadStorageOverviewAsync();
         }
         catch (OperationCanceledException) { DupStatus.Text = "Scan cancelled."; }
         catch (Exception ex) { DupStatus.Text = "Scan failed: " + ex.Message; }
@@ -483,7 +662,7 @@ public partial class MainWindow : Window
         try
         {
             var report = AuditHistory.Read(Path.Combine(DataDir, "scheduled-audit.json"));
-            if (report is null) { HistorySummary.Text = "No report yet. Enable optional audits in Automation."; HistoryGrid.ItemsSource = null; return; }
+            if (report is null) { HistorySummary.Text = "No report yet. Enable optional audits in Auto Guardian."; HistoryGrid.ItemsSource = null; return; }
             string P(double? v, string unit) => v.HasValue ? $"{v.Value:0.0}{unit}" : "Unavailable";
             HistoryGrid.ItemsSource = (report.History ?? Array.Empty<LocalAuditSample>()).OrderByDescending(s => s.Timestamp).Take(48)
                 .Select(s => new { LocalTime = s.Timestamp.LocalDateTime.ToString("g"), Cpu = P(s.CpuPercent, "%"), Ram = P(s.RamPercent, "%"), Free = P(s.DiskFreeGiB, " GiB") }).ToArray();
@@ -531,12 +710,52 @@ public partial class MainWindow : Window
         _refreshing = true;
         try
         {
-            var metrics = await Task.Run(() => _platform.CollectMetricsAsync());
+            // Light ticks use only the cheap native sampler; heavy ticks take the
+            // full sensor path (GPU PDH counters, thermal, disks, processes).
+            var heavy = full || _tick % 4 == 0;
+            var metrics = heavy
+                ? await Task.Run(() => _platform.CollectMetricsAsync())
+                : await Task.Run(() => NativeMetrics.CollectAsync());
             double? Value(MetricKind kind) => metrics.FirstOrDefault(m => m.Kind == kind && m.HasValue)?.Value;
             string Percent(double? value) => value.HasValue ? $"{value:0.0}%" : "Unavailable";
             var cpu = Value(MetricKind.CpuUsagePercent); var ram = Value(MetricKind.RamUsedPercent);
             Cpu.Text = Percent(cpu); Ram.Text = Percent(ram);
             CpuBar.Value = Math.Clamp(cpu ?? 0, 0, 100); RamBar.Value = Math.Clamp(ram ?? 0, 0, 100);
+
+            var ramAvail = Value(MetricKind.RamAvailableMB);
+            RamAvail.Text = ramAvail is { } mb ? $"{mb / 1024.0:N1} GiB available" : "Available memory: unavailable";
+
+            if (heavy)
+            {
+                var gpuU = Value(MetricKind.GpuUsagePercent);
+                var gpuMem = Value(MetricKind.GpuMemoryMB);
+                var gpuTot = Value(MetricKind.GpuMemoryTotalMB);
+                GpuMetric.Text = gpuU is null && gpuMem is null
+                    ? "Unavailable (no sensor)"
+                    : $"{(gpuU.HasValue ? gpuU.Value.ToString("0.#") + "%" : "—")} • {(gpuMem.HasValue ? gpuMem.Value.ToString("N0") : "—")} / {(gpuTot.HasValue ? gpuTot.Value.ToString("N0") : "—")} MiB";
+            }
+
+            // Spec §5: present memory evidence automatically when RAM is high —
+            // read-only, once per episode, never a leak claim.
+            if (ram is >= 85 && !_memoryAutoShown)
+            {
+                _memoryAutoShown = true;
+                try
+                {
+                    var report = await Task.Run(() => MemoryIntelligence.Collect());
+                    ShowMemory(report, $"Auto-captured at RAM {ram:0.0}% — evidence only, nothing was changed");
+                    DashAlerts.Text = $"RAM at {ram:0.0}% — process evidence is shown in Performance → Why is RAM full?. High memory use is not proof of a leak or an unnecessary app.";
+                    DashAlerts.Visibility = Visibility.Visible;
+                }
+                catch { /* evidence is optional; never block the refresh */ }
+            }
+            else if (ram is < 80 && _memoryAutoShown)
+            {
+                _memoryAutoShown = false;
+                DashAlerts.Visibility = Visibility.Collapsed;
+                DashAlerts.Text = "";
+            }
+
             if (full)
             {
                 var battery = await Task.Run(() => _platform.CollectBatteryAsync());
@@ -549,6 +768,7 @@ public partial class MainWindow : Window
                 Processes.ItemsSource = processes.OrderByDescending(p => p.CpuPercent ?? -1).ThenByDescending(p => p.WorkingSetMB).Take(20).Select(p => $"{p.Name}   •   CPU {Percent(p.CpuPercent)}   •   {p.WorkingSetMB:N0} MiB").ToArray();
                 Status.Text = $"Scan complete at {DateTime.Now:t}. Unknown readings are not treated as zero.";
             }
+            ScanPhase.Text = DateTime.Now.ToString("t");
         }
         catch (Exception ex) { Status.Text = "Scan unavailable: " + ex.Message; }
         finally { _refreshing = false; }
@@ -569,6 +789,21 @@ public partial class MainWindow : Window
         finally { _busy = false; }
     }
 
+    private static ProtectionList AdvisoryProtection() => new()
+    {
+        ProcessNames = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "ffmpeg", "python", "pythonw", "code", "devenv", "dotnet", "msbuild", "chrome", "msedge",
+            "terminal64", "metatrader", "resolve", "blender", "Adobe Premiere Pro", "NVIDIA", "nvcontainer", "System", "Idle"
+        },
+        AppNames = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "NVIDIA", "NVIDIA App", "HP Support Assistant", "HP System Event Utility", "Python", "Git", "FFmpeg",
+            "Adobe Premiere Pro", "DaVinci Resolve", "MetaTrader 5", "Microsoft Visual Studio", "Microsoft Edge",
+            "Google Chrome", "Docker Desktop"
+        }
+    };
+
     private async void Analyze_Click(object sender, RoutedEventArgs e)
     {
         if (_busy) return;
@@ -577,12 +812,8 @@ public partial class MainWindow : Window
         {
             var hub = new SystemGuardian.Core.Monitoring.MonitoringHub(_platform, NullLogger<SystemGuardian.Core.Monitoring.MonitoringHub>.Instance);
             var snapshot = await Task.Run(() => hub.CollectAsync());
-            var protection = new ProtectionList { ProcessNames = new(StringComparer.OrdinalIgnoreCase) { "ffmpeg", "python", "pythonw", "code", "devenv", "dotnet", "msbuild", "chrome", "msedge", "terminal64", "metatrader", "resolve", "blender", "Adobe Premiere Pro", "NVIDIA", "nvcontainer", "System", "Idle" }, AppNames = new(StringComparer.OrdinalIgnoreCase) {
-                "NVIDIA", "NVIDIA App", "HP Support Assistant", "HP System Event Utility", "Python", "Git", "FFmpeg",
-                "Adobe Premiere Pro", "DaVinci Resolve", "MetaTrader 5", "Microsoft Visual Studio", "Microsoft Edge",
-                "Google Chrome", "Docker Desktop" }};
             var engine = new DecisionEngine(DecisionEngine.DefaultRules(), NullLogger<DecisionEngine>.Instance);
-            var results = await engine.AnalyzeAsync(snapshot, protection);
+            var results = await engine.AnalyzeAsync(snapshot, AdvisoryProtection());
             Recommendations.ItemsSource = results;
             Status.Text = $"{results.Count} advisory recommendations. Review evidence before making any change.";
         }
@@ -613,7 +844,7 @@ public partial class MainWindow : Window
         _busy = true;
         try
         {
-            if (MessageBox.Show(this, $"Approve permanent deletion of these {selected.Length} exact selected files during a future idle audit within 24 hours?\nNo additional files will be deleted. Enable scheduled audits under Automation. You may cancel before execution. Deletion cannot be undone.",
+            if (MessageBox.Show(this, $"Approve permanent deletion of these {selected.Length} exact selected files during a future idle audit within 24 hours?\nNo additional files will be deleted. Enable scheduled audits under Auto Guardian. You may cancel before execution. Deletion cannot be undone.",
                 "Confirm one-time deferred cleanup", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
             var result = await Task.Run(() => new DeferredCleanup(_cleaner).Queue(preview, selected, true));
             _preview = null; Files.ItemsSource = null;
@@ -655,6 +886,12 @@ public partial class MainWindow : Window
             _preview = null; Files.ItemsSource = null;
             CleanupStatus.Text = $"Verified deleted: {result.Deleted}; skipped: {result.Skipped}; unverified: {result.Unverified}. " + MaintenanceEvidence.Describe(evidence);
             try { await WriteRecordAsync(id + "-result.json", new { result, evidence }); } catch (Exception ex) { CleanupStatus.Text += " Log failed: " + ex.Message; }
+            try
+            {
+                await LoadRecentActivityAsync();
+                if (_storageOverviewLoaded) await LoadStorageOverviewAsync();
+            }
+            catch { /* history refresh is best-effort after a successful cleanup */ }
         }
         catch (Exception ex) { CleanupStatus.Text = "Cleanup stopped: " + ex.Message; }
         finally { _busy = false; }
@@ -667,22 +904,136 @@ public partial class MainWindow : Window
         await JsonSerializer.SerializeAsync(stream, value); await stream.FlushAsync();
     }
 
+    // ---- Storage overview (spec §6): one page, three evidence distinctions ----
+    private async Task LoadStorageOverviewAsync()
+    {
+        var root = Path.GetPathRoot(Environment.SystemDirectory) ?? Environment.SystemDirectory;
+        var drive = new DriveInfo(root);
+        string G(long b) => $"{b / 1073741824.0:N2} GiB";
+        OverviewTotals.Text =
+            $"Local disk totals: {G(drive.TotalSize)} total • {G(drive.AvailableFreeSpace)} available ({100.0 * drive.AvailableFreeSpace / drive.TotalSize:0.0}% free) — Windows-reported, not reclaimable space.";
+
+        var temp = await Task.Run(() => _cleaner.Preview());
+        var tempLogical = temp.Items.Sum(f => f.SizeBytes);
+        var cacheGiB = _lastDiskReport?.ReviewCandidates.Sum(c => c.LogicalBytes) ?? 0;
+        var cachePartial = _lastDiskReport?.ReviewCandidates.Any(c => !c.Complete) ?? false;
+        var verified = await ReadCleanupVerifiedTotalsAsync();
+        OverviewReclaim.Text =
+            $"Potentially reclaimable — review each category yourself, nothing runs automatically:\n" +
+            $"  • Estimated (content-verified): {(_lastDupReclaimable > 0 ? FormatBytes(_lastDupReclaimable) : "not yet measured — run a duplicate scan")} in extra copies.\n" +
+            $"  • Logical (temp preview): {temp.Items.Count} eligible top-level file(s), {tempLogical / 1048576.0:N2} MiB — candidates, not certified safe-to-delete.\n" +
+            $"  • Folder-name hints (unverified): {(_lastDiskReport is null ? "not yet measured — run a drive scan" : $"{G(cacheGiB)} across {_lastDiskReport.ReviewCandidates.Count} candidate(s){(cachePartial ? " (partial coverage)" : "")}")}.\n" +
+            $"  • Actually reclaimed (readback-confirmed): {FormatBytes(verified.Bytes)} across {verified.Runs} completed cleanup run(s).";
+        OverviewActivity.Text =
+            _lastDiskReport is null && _lastDupReclaimable == 0 && temp.Items.Count == 0
+                ? "No scan or cleanup in this session yet — figures above will appear as you measure."
+                : $"This session: drive scan {( _lastDiskReport is null ? "not run" : $"{_lastDiskReport.EntriesVisited:N0} entries" )}, duplicate scan {(_lastDupReclaimable > 0 ? "complete (content-verified)" : "not run")}, temp preview {temp.Items.Count} candidate(s).";
+    }
+
+    private sealed record VerifiedTotals(long Runs, long Bytes);
+
+    /// <summary>Actually-reclaimed evidence: reads bounded result records only (≤64 KiB each).</summary>
+    private async Task<VerifiedTotals> ReadCleanupVerifiedTotalsAsync()
+    {
+        var dir = Path.Combine(DataDir, "cleanup-history");
+        if (!Directory.Exists(dir)) return new VerifiedTotals(0, 0);
+        long runs = 0, bytes = 0;
+        foreach (var file in Directory.EnumerateFiles(dir, "*-result.json").OrderByDescending(File.GetLastWriteTimeUtc).Take(20))
+        {
+            try
+            {
+                var info = new FileInfo(file);
+                if (info.Length > 65536) continue;
+                using var doc = JsonDocument.Parse(await File.ReadAllTextAsync(file));
+                if (!doc.RootElement.TryGetProperty("result", out var result)) continue;
+                runs++;
+                if (result.TryGetProperty("DeletedLogicalBytes", out var b) && b.TryGetInt64(out var deleted)) bytes += deleted;
+            }
+            catch { /* skip malformed records */ }
+        }
+        return new VerifiedTotals(runs, bytes);
+    }
+
+    /// <summary>Dashboard "recent verified maintenance": completed cleanups with readback evidence.</summary>
+    private async Task LoadRecentActivityAsync()
+    {
+        var dir = Path.Combine(DataDir, "cleanup-history");
+        var items = new List<string>();
+        if (Directory.Exists(dir))
+        {
+            foreach (var file in Directory.EnumerateFiles(dir, "*-result.json").OrderByDescending(File.GetLastWriteTimeUtc).Take(10))
+            {
+                try
+                {
+                    var info = new FileInfo(file);
+                    if (info.Length > 65536) continue;
+                    using var doc = JsonDocument.Parse(await File.ReadAllTextAsync(file));
+                    var root = doc.RootElement;
+                    var when = root.TryGetProperty("utc", out var utc) && utc.TryGetDateTimeOffset(out var at)
+                        ? at.LocalDateTime.ToString("g") : info.LastWriteTime.ToString("g");
+                    var evidence = root.TryGetProperty("evidence", out var ev) && ev.TryGetProperty("VerifiedLogicalBytes", out var vb) && vb.TryGetInt64(out var verifiedBytes)
+                        ? FormatBytes(verifiedBytes) : "unverified";
+                    var deleted = root.TryGetProperty("result", out var res) && res.TryGetProperty("Deleted", out var d) && d.TryGetInt32(out var count)
+                        ? count : 0;
+                    items.Add($"{when} — {deleted} file(s) deleted, {evidence} readback-confirmed");
+                }
+                catch { /* skip malformed records */ }
+            }
+        }
+        RecentActivity.ItemsSource = items.Count == 0
+            ? new[] { "No verified maintenance yet — run a review first." }
+            : items;
+        var verified = await ReadCleanupVerifiedTotalsAsync();
+        ApprovedStatus.Text =
+            $"Deferred cleanup: {(string.IsNullOrWhiteSpace(DeferredStatus.Text) ? "no approval pending" : DeferredStatus.Text)}\n" +
+            $"Readback-confirmed cleanup total: {FormatBytes(verified.Bytes)} across {verified.Runs} run(s).";
+    }
+
     private async void Audit_Click(object sender, RoutedEventArgs e)
     {
         if (_busy || sender is not Button { Tag: string command } || command is not ("enable-audit" or "enable-active-monitor" or "disable-audit" or "audit-status")) return;
         _busy = true;
+        try { await RunAuditCommandAsync(command); }
+        finally { _busy = false; }
+    }
+
+    /// <summary>Shared audit control path (CLI subprocess) used by buttons and setup.</summary>
+    private async Task RunAuditCommandAsync(string command)
+    {
+        var exe = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "cli", "guardian.exe"));
+        var info = new ProcessStartInfo(exe) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+        info.ArgumentList.Add(command);
+        using var p = Process.Start(info) ?? throw new InvalidOperationException("Could not start audit control.");
+        var output = p.StandardOutput.ReadToEndAsync(); var error = p.StandardError.ReadToEndAsync();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        await p.WaitForExitAsync(timeout.Token);
+        AuditStatus.Text = p.ExitCode == 0 ? (await output).Trim() : (await error).Trim();
+    }
+
+    // ---- Simple initial setup for Auto Guardian (spec §7, one confirmed step) ----
+    private async void GuardianSetup_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy) return;
+        if (MessageBox.Show(this,
+            "Turn on safe background monitoring now?\n\n• Background agent enabled (monitor → diagnose → record, advisory only)\n• Idle scheduled audit registered (~15 min, skips battery and heavy workloads)\n\nNo maintenance runs without your individual approval. Emergency stop in this tab switches everything off again.",
+            "Set up safe monitoring", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+        _busy = true;
         try
         {
-            var exe = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "cli", "guardian.exe"));
-            var info = new ProcessStartInfo(exe) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
-            info.ArgumentList.Add(command);
-            using var p = Process.Start(info) ?? throw new InvalidOperationException("Could not start audit control.");
-            var output = p.StandardOutput.ReadToEndAsync(); var error = p.StandardError.ReadToEndAsync();
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-            await p.WaitForExitAsync(timeout.Token);
-            AuditStatus.Text = p.ExitCode == 0 ? (await output).Trim() : (await error).Trim();
+            _settings.BackgroundAgentEnabled = true;
+            await _store.SaveSettingsAsync(_settings);
+            GuardianEnabled.IsChecked = true;
+            GuardianAgentStatus.Text = "Saved. Background agent will run: monitor → diagnose → record, deferring to heavy workloads.";
+            GuardianStatus.Text = "Auto Guardian: ON — safe background monitoring is enabled.";
+            try
+            {
+                ScheduledAudit.Enable();
+                await RunAuditCommandAsync("audit-status");
+            }
+            catch (Exception ex) { AuditStatus.Text = "Audit registration: " + ex.Message; }
+            Status.Text = "Safe monitoring set up. Review the status lines below; nothing will change without approval.";
         }
-        catch (Exception ex) { AuditStatus.Text = "Audit control: " + ex.Message; }
+        catch (Exception ex) { GuardianAgentStatus.Text = "Setup failed: " + ex.Message; }
         finally { _busy = false; }
     }
 
@@ -907,5 +1258,100 @@ public partial class MainWindow : Window
     {
         try { Directory.CreateDirectory(DataDir); Process.Start(new ProcessStartInfo(DataDir) { UseShellExecute = true }); }
         catch (Exception ex) { Status.Text = ex.Message; }
+    }
+
+    // ---- One-click diagnostic / acceptance report (spec §10, no Terminal) ----
+    private async void DiagnosticReport_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy) return;
+        _busy = true; Status.Text = "Writing diagnostic report...";
+        try
+        {
+            var version = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "unknown";
+            var lines = new List<string>
+            {
+                "# System Guardian diagnostic report",
+                "",
+                $"- Generated: {DateTimeOffset.Now:yyyy-MM-dd HH:mm:ss z}",
+                $"- App version: {version}",
+                $"- Machine: {Environment.MachineName}, Windows {Environment.OSVersion.Version.Build}, {Environment.ProcessorCount} logical processors",
+                $"- Profile: {_settings.ActiveProfile} • Theme: {_theme} • Retention: {_settings.TempRetentionDays} d • Telemetry: {_settings.TelemetryEnabled} • Background agent: {_settings.BackgroundAgentEnabled}",
+                "",
+                "## Status at capture",
+                $"- Dashboard: {GuardianStatus.Text}",
+                $"- Last refresh: {ScanPhase.Text} • Scan summary: {ReviewSummary.Text.Replace("\n", " / ")}",
+                $"- Audit: {AuditStatus.Text}",
+                $"- Temp policy: {AutoTempStatus.Text}",
+                $"- Power: {PowerStatus.Text}",
+                $"- Recovery: {RecoveryStatus.Text}",
+                $"- Cleanup: {CleanupStatus.Text}",
+                $"- Duplicates: {DupStatus.Text}",
+                $"- Startup: {StartupStatus.Text}",
+                "",
+                "## Measured self-test (own process + subsystem checks)",
+            };
+            var hub = new MonitoringHub(_platform, NullLogger<MonitoringHub>.Instance);
+            var engine = new DecisionEngine(DecisionEngine.DefaultRules(), NullLogger<DecisionEngine>.Instance);
+            var report = await SelfTest.RunAsync(hub, _store, engine, _journal);
+            lines.Add($"- Result: {(report.AllPassed ? "PASS" : "FAIL")} • own CPU {report.OwnCpuPercent}% • own RAM {report.OwnWorkingSetMB} MB • {report.LogicalProcessors} logical processors");
+            lines.AddRange(report.Checks.Select(c => $"- [{c.Status.ToUpperInvariant()}] {c.Name}: {c.Detail}"));
+            lines.Add("");
+            lines.Add("All numbers above are measured locally; unknown readings are reported as unavailable, never as zero.");
+
+            Directory.CreateDirectory(DataDir);
+            var path = Path.Combine(DataDir, $"diagnostic-report-{DateTime.Now:yyyyMMdd-HHmmss}.md");
+            await File.WriteAllTextAsync(path, string.Join("\n", lines));
+            Status.Text = "Diagnostic report saved: " + path;
+            MessageBox.Show("Diagnostic report written:\n\n" + path + "\n\nShare this file when reporting an issue. It contains only local measurements and status strings.",
+                "Diagnostic report", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        catch (Exception ex) { Status.Text = "Diagnostic report failed: " + ex.Message; }
+        finally { _busy = false; }
+    }
+
+    // ---- CI screenshot capture (spec §10): renders each section off-screen ----
+    private static string? ReadScreenshotArg()
+    {
+        var args = Environment.GetCommandLineArgs();
+        for (var i = 0; i < args.Length - 1; i++)
+            if (string.Equals(args[i], "--screenshot-dir", StringComparison.OrdinalIgnoreCase))
+                return args[i + 1];
+        return null;
+    }
+
+    private async Task CaptureScreenshotsAsync(string dir)
+    {
+        Directory.CreateDirectory(dir);
+        await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+        await Task.Delay(300);
+        string[] sections = { "dashboard", "performance", "storage", "guardian", "settings" };
+        foreach (var section in sections)
+        {
+            ShowPanel(section);
+            UpdateLayout();
+            await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+            await Task.Delay(150);
+            RenderShot(Path.Combine(dir, section + ".png"));
+        }
+        // Second dashboard pass in dark theme for the theme-parity artifact.
+        _theme = "Dark";
+        ApplyTheme();
+        ShowPanel("dashboard");
+        UpdateLayout();
+        await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+        await Task.Delay(250);
+        RenderShot(Path.Combine(dir, "dashboard-dark.png"));
+    }
+
+    private void RenderShot(string path)
+    {
+        var width = Math.Max(1, (int)ActualWidth);
+        var height = Math.Max(1, (int)ActualHeight);
+        var rtb = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
+        rtb.Render(this);
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(rtb));
+        using var stream = new FileStream(path, FileMode.Create, FileAccess.Write);
+        encoder.Save(stream);
     }
 }

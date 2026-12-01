@@ -1,95 +1,292 @@
-<Window x:Class="SystemGuardian.Desktop.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="System Guardian" Width="1040" Height="740" MinWidth="680" MinHeight="460" Background="{DynamicResource Bg}" FontFamily="Segoe UI" FontSize="14" WindowStartupLocation="CenterScreen">
-  <DockPanel Margin="22">
-    <Border DockPanel.Dock="Top" Background="{DynamicResource HeaderBg}" CornerRadius="12" Padding="20" Margin="0,0,0,14">
-      <Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-        <StackPanel><TextBlock Text="SYSTEM GUARDIAN" Foreground="White" FontSize="25" FontWeight="Bold"/><TextBlock Text="Local maintenance • Personal edition • 0.7.0" Foreground="{DynamicResource HeaderFg}" Margin="0,5,0,0"/></StackPanel>
-        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-          <Button x:Name="ThemeToggle" Content="Dark mode" Click="ThemeToggle_Click" AutomationProperties.AutomationId="ThemeToggle"/>
-          <Button Content="Refresh" Click="Refresh_Click"/>
+<Window x:Class="SystemGuardian.Desktop.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="System Guardian" Width="1280" Height="840" MinWidth="1024" MinHeight="640" Background="{DynamicResource Bg}" FontFamily="Segoe UI Variable Display, Segoe UI" FontSize="14" WindowStartupLocation="CenterScreen">
+  <Grid>
+    <Grid.ColumnDefinitions>
+      <ColumnDefinition Width="240"/>
+      <ColumnDefinition Width="*"/>
+    </Grid.ColumnDefinitions>
+
+    <!-- ===== Sidebar navigation ===== -->
+    <Border Grid.Column="0" Background="{DynamicResource SidebarBg}">
+      <DockPanel LastChildFill="True">
+        <StackPanel DockPanel.Dock="Top" Margin="18,20,18,14">
+          <TextBlock Text="SYSTEM GUARDIAN" Foreground="White" FontSize="21" FontWeight="Bold"/>
+          <TextBlock Text="Local maintenance • Personal edition • 0.8.0" Foreground="{DynamicResource SidebarMuted}" FontSize="11.5" Margin="0,5,0,0"/>
         </StackPanel>
-      </Grid>
+        <StackPanel DockPanel.Dock="Bottom" Margin="12,0,12,14">
+          <Button x:Name="ThemeToggle" Content="Dark mode" Click="ThemeToggle_Click" AutomationProperties.AutomationId="ThemeToggle" Style="{StaticResource SidebarButton}"/>
+          <Button Content="Refresh" Click="Refresh_Click" Style="{StaticResource SidebarButton}"/>
+          <TextBlock x:Name="Hardware" Foreground="{DynamicResource SidebarMuted}" FontSize="11" Margin="2,8,0,0"/>
+        </StackPanel>
+        <StackPanel Margin="0,6,0,0">
+          <RadioButton x:Name="NavDashboard" Style="{StaticResource NavRadioButton}" GroupName="Nav" IsChecked="True" Tag="dashboard" Content="Dashboard" Checked="Nav_Checked" AutomationProperties.AutomationId="DashboardTab"/>
+          <RadioButton x:Name="NavPerformance" Style="{StaticResource NavRadioButton}" GroupName="Nav" Tag="performance" Content="Performance" Checked="Nav_Checked" AutomationProperties.AutomationId="PerformanceTab"/>
+          <RadioButton x:Name="NavStorage" Style="{StaticResource NavRadioButton}" GroupName="Nav" Tag="storage" Content="Storage &amp; Apps" Checked="Nav_Checked" AutomationProperties.AutomationId="StorageTab"/>
+          <RadioButton x:Name="NavGuardian" Style="{StaticResource NavRadioButton}" GroupName="Nav" Tag="guardian" Content="Auto Guardian" Checked="Nav_Checked" AutomationProperties.AutomationId="GuardianTab"/>
+          <RadioButton x:Name="NavSettings" Style="{StaticResource NavRadioButton}" GroupName="Nav" Tag="settings" Content="Settings &amp; Recovery" Checked="Nav_Checked" AutomationProperties.AutomationId="RecoveryTab"/>
+        </StackPanel>
+      </DockPanel>
     </Border>
-    <Border DockPanel.Dock="Bottom" Padding="10" Background="{DynamicResource StatusBg}" CornerRadius="6" Margin="0,12,0,0"><TextBlock x:Name="Status" Text="Ready. No automatic system changes."/></Border>
-    <TabControl x:Name="Sections" Background="{DynamicResource Bg}" BorderThickness="0" Padding="0,12,0,0">
 
-      <!-- 1. Dashboard: status, key issues, guardian state, last actions, Scan & Optimize -->
-      <TabItem Header="Dashboard" AutomationProperties.AutomationId="DashboardTab">
-        <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="10">
-          <TextBlock x:Name="GuardianStatus" Text="Auto Guardian: checking…" FontWeight="SemiBold" Margin="0,0,0,10"/>
-          <TextBlock Text="Scan &amp; optimize" Style="{StaticResource Section}"/>
-          <TextBlock Text="One local review of measured resource use, available storage, supported temporary files, startup registrations and pending recovery. Nothing is changed without your individual confirmation." Margin="0,0,0,12"/>
-          <WrapPanel><Button Content="Scan &amp; optimize" Click="SmartReview_Click" AutomationProperties.AutomationId="RunSmartReview" FontWeight="SemiBold" Padding="16,8"/><Button Content="Analyze system" Click="Analyze_Click"/><Button Content="Scheduled history" Click="History_Click"/><Button Content="Storage settings" Tag="ms-settings:storagesense" Click="Settings_Click"/></WrapPanel>
-          <TextBlock x:Name="ReviewSummary" Text="Run a review to see measured findings." Margin="0,10,0,10" AutomationProperties.AutomationId="ReviewSummary"/>
-          <ItemsControl x:Name="ReviewFindings"><ItemsControl.ItemTemplate><DataTemplate><Border Style="{StaticResource Card}"><StackPanel><TextBlock Text="{Binding Area}" FontSize="18" FontWeight="SemiBold"/><TextBlock Text="{Binding Evidence}" Margin="0,7"/><TextBlock Text="{Binding NextStep}" Foreground="{DynamicResource Accent}"/></StackPanel></Border></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
-          <TextBlock Text="Recommendations" Style="{StaticResource Section}"/>
-          <TextBlock Text="Suggestions are advisory. No program, startup entry or service is automatically disabled." Foreground="{DynamicResource Muted}" Margin="0,0,0,8"/>
-          <ItemsControl x:Name="Recommendations"><ItemsControl.ItemTemplate><DataTemplate><Border Style="{StaticResource Card}"><StackPanel><TextBlock Text="{Binding Title}" FontSize="18" FontWeight="SemiBold"/><TextBlock Text="{Binding Description}" Margin="0,7"/><TextBlock Text="{Binding Reason}" Margin="0,0,0,3"/><TextBlock Text="{Binding ActualImpact}" Margin="0,0,0,3"/><TextBlock Text="{Binding MeasurableOutcome}" Margin="0,0,0,3"/><TextBlock Text="{Binding SafeAlternative}" Foreground="{DynamicResource Accent}"/></StackPanel></Border></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
-          <TextBlock Text="Last actions" Style="{StaticResource Section}"/>
-          <TextBlock x:Name="HistorySummary" Text="No history loaded." Margin="0,0,0,10"/>
-          <DataGrid x:Name="HistoryGrid" IsReadOnly="True" AutoGenerateColumns="False" Height="200" CanUserAddRows="False">
-            <DataGrid.Columns><DataGridTextColumn Header="Local time" Binding="{Binding LocalTime}"/><DataGridTextColumn Header="CPU" Binding="{Binding Cpu}"/><DataGridTextColumn Header="RAM" Binding="{Binding Ram}"/><DataGridTextColumn Header="Drive free" Binding="{Binding Free}"/></DataGrid.Columns>
-          </DataGrid>
-        </StackPanel></ScrollViewer>
-      </TabItem>
+    <!-- ===== Content ===== -->
+    <Grid Grid.Column="1">
+      <Grid.RowDefinitions>
+        <RowDefinition Height="*"/>
+        <RowDefinition Height="Auto"/>
+      </Grid.RowDefinitions>
 
-      <!-- 2. Performance: RAM, CPU, GPU, VRAM, processes, hardware health -->
-      <TabItem Header="Performance" AutomationProperties.AutomationId="PerformanceTab">
-        <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="10">
-          <TextBlock Text="System overview" Style="{StaticResource Section}"/>
-          <UniformGrid Columns="2">
-            <Border Style="{StaticResource Card}"><StackPanel><TextBlock Text="CPU usage"/><TextBlock x:Name="Cpu" Text="—" FontSize="32" FontWeight="SemiBold"/><ProgressBar x:Name="CpuBar" Maximum="100" Height="6" Margin="0,9,0,0"/></StackPanel></Border>
-            <Border Style="{StaticResource Card}"><StackPanel><TextBlock Text="Memory usage"/><TextBlock x:Name="Ram" Text="—" FontSize="32" FontWeight="SemiBold"/><ProgressBar x:Name="RamBar" Maximum="100" Height="6" Margin="0,9,0,0"/></StackPanel></Border>
-            <Border Style="{StaticResource Card}"><StackPanel><TextBlock Text="System drive free"/><TextBlock x:Name="Disk" Text="—" FontSize="28" FontWeight="SemiBold"/></StackPanel></Border>
-            <Border Style="{StaticResource Card}"><StackPanel><TextBlock Text="Battery / AC power"/><TextBlock x:Name="Battery" Text="—" FontSize="28" FontWeight="SemiBold"/></StackPanel></Border>
+      <!-- 1. Dashboard: metrics, unified scan, severity-grouped findings, approved vs verified, recommendations -->
+      <ScrollViewer x:Name="PanelDashboard" Grid.Row="0" VerticalScrollBarVisibility="Auto" Margin="20,16,20,8">
+        <StackPanel>
+          <Border Style="{StaticResource Card}" Padding="14,12">
+            <TextBlock x:Name="GuardianStatus" Text="Auto Guardian: checking…" FontWeight="SemiBold"/>
+          </Border>
+          <TextBlock x:Name="DashAlerts" Visibility="Collapsed" Foreground="{DynamicResource DangerFg}" FontWeight="SemiBold" Margin="0,0,0,8"/>
+
+          <UniformGrid Columns="3">
+            <Border Style="{StaticResource MetricCard}"><StackPanel>
+              <TextBlock Text="CPU usage" Style="{StaticResource MetricLabel}"/>
+              <TextBlock x:Name="Cpu" Text="—" Style="{StaticResource MetricValue}"/>
+              <ProgressBar x:Name="CpuBar" Maximum="100" Margin="0,9,0,0"/>
+            </StackPanel></Border>
+            <Border Style="{StaticResource MetricCard}"><StackPanel>
+              <TextBlock Text="Memory usage" Style="{StaticResource MetricLabel}"/>
+              <TextBlock x:Name="Ram" Text="—" Style="{StaticResource MetricValue}"/>
+              <TextBlock x:Name="RamAvail" Text="—" Style="{StaticResource MetricDetail}"/>
+              <ProgressBar x:Name="RamBar" Maximum="100" Margin="0,7,0,0"/>
+            </StackPanel></Border>
+            <Border Style="{StaticResource MetricCard}"><StackPanel>
+              <TextBlock Text="GPU / VRAM" Style="{StaticResource MetricLabel}"/>
+              <TextBlock x:Name="GpuMetric" Text="—" Style="{StaticResource MetricValue}" FontSize="20"/>
+              <TextBlock Text="Local sensor sample; missing sensors stay unavailable." Style="{StaticResource MetricDetail}"/>
+            </StackPanel></Border>
+            <Border Style="{StaticResource MetricCard}"><StackPanel>
+              <TextBlock Text="System drive free" Style="{StaticResource MetricLabel}"/>
+              <TextBlock x:Name="Disk" Text="—" Style="{StaticResource MetricValue}"/>
+              <TextBlock Text="Logical free space, not reclaimable space." Style="{StaticResource MetricDetail}"/>
+            </StackPanel></Border>
+            <Border Style="{StaticResource MetricCard}"><StackPanel>
+              <TextBlock Text="Battery / AC power" Style="{StaticResource MetricLabel}"/>
+              <TextBlock x:Name="Battery" Text="—" Style="{StaticResource MetricValue}"/>
+              <TextBlock Text="Power state as reported by Windows." Style="{StaticResource MetricDetail}"/>
+            </StackPanel></Border>
+            <Border Style="{StaticResource MetricCard}"><StackPanel>
+              <TextBlock Text="Last full refresh" Style="{StaticResource MetricLabel}"/>
+              <TextBlock x:Name="ScanPhase" Text="Loading…" Style="{StaticResource MetricValue}" FontSize="18"/>
+              <TextBlock Text="Metrics refresh on an adaptive cadence while this window is open." Style="{StaticResource MetricDetail}"/>
+            </StackPanel></Border>
           </UniformGrid>
-          <TextBlock x:Name="Hardware" Foreground="{DynamicResource Muted}" Margin="0,5,0,12"/>
+
+          <TextBlock Text="Scan &amp; optimize" Style="{StaticResource Section}"/>
+          <TextBlock Text="One local review of measured resource use, available storage, supported temporary files, startup registrations, memory pressure, pending recovery and hardware diagnostics. Nothing is changed without your individual confirmation." Margin="0,0,0,10"/>
+          <WrapPanel>
+            <Button Content="Scan &amp; optimize" Click="SmartReview_Click" AutomationProperties.AutomationId="RunSmartReview" Style="{StaticResource PrimaryButton}"/>
+            <Button Content="Update recommendations" Click="Analyze_Click"/>
+            <Button Content="Storage settings" Tag="ms-settings:storagesense" Click="Settings_Click"/>
+          </WrapPanel>
+          <ProgressBar x:Name="ScanProgress" IsIndeterminate="True" Visibility="Collapsed" Margin="0,4,0,6"/>
+          <TextBlock x:Name="ReviewSummary" Text="Run a review to see measured findings." Margin="0,8,0,6" AutomationProperties.AutomationId="ReviewSummary"/>
+
+          <TextBlock Text="Findings by impact" Style="{StaticResource Section}"/>
+          <TextBlock Text="Grouped by severity of the measured value. Every action below only opens the relevant section or starts a read-only review." Foreground="{DynamicResource Muted}" Margin="0,0,0,8"/>
+          <ItemsControl x:Name="ReviewFindings">
+            <ItemsControl.GroupStyle>
+              <GroupStyle>
+                <GroupStyle.HeaderTemplate>
+                  <DataTemplate>
+                    <DockPanel Margin="0,10,0,4">
+                      <TextBlock Text="{Binding Name}" FontWeight="Bold" FontSize="14"/>
+                      <TextBlock DockPanel.Dock="Right" Foreground="{DynamicResource Muted}" FontSize="12" HorizontalAlignment="Right" VerticalAlignment="Center" Text="{Binding Items.Count, StringFormat={}({0})}"/>
+                    </DockPanel>
+                  </DataTemplate>
+                </GroupStyle.HeaderTemplate>
+              </GroupStyle>
+            </ItemsControl.GroupStyle>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <Border Style="{StaticResource Card}" Padding="14,12">
+                  <StackPanel>
+                    <DockPanel>
+                      <Border DockPanel.Dock="Left" CornerRadius="7" Padding="9,3" Margin="0,0,8,0">
+                        <Border.Style>
+                          <Style TargetType="Border">
+                            <Setter Property="Background" Value="{DynamicResource InfoBg}"/>
+                            <Setter Property="BorderBrush" Value="{DynamicResource InfoBrush}"/>
+                            <Setter Property="BorderThickness" Value="1"/>
+                            <Style.Triggers>
+                              <DataTrigger Binding="{Binding Severity}" Value="High">
+                                <Setter Property="Background" Value="{DynamicResource DangerBg}"/>
+                                <Setter Property="BorderBrush" Value="{DynamicResource DangerBrush}"/>
+                              </DataTrigger>
+                              <DataTrigger Binding="{Binding Severity}" Value="Medium">
+                                <Setter Property="Background" Value="{DynamicResource WarningBg}"/>
+                                <Setter Property="BorderBrush" Value="{DynamicResource WarningBrush}"/>
+                              </DataTrigger>
+                            </Style.Triggers>
+                          </Style>
+                        </Border.Style>
+                        <TextBlock Text="{Binding Severity}" FontWeight="Bold" FontSize="11.5"/>
+                      </Border>
+                      <TextBlock Text="{Binding Area}" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                    </DockPanel>
+                    <TextBlock Text="{Binding Evidence}" Margin="0,7,0,0"/>
+                    <TextBlock Text="{Binding NextStep}" Foreground="{DynamicResource Accent}" Margin="0,4,0,0"/>
+                    <Button Content="{Binding ActionLabel}" Tag="{Binding ActionTag}" Click="FindingAction_Click" HorizontalAlignment="Left" Margin="0,8,0,0">
+                      <Button.Style>
+                        <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                          <Style.Triggers>
+                            <DataTrigger Binding="{Binding ActionLabel}" Value="{x:Null}">
+                              <Setter Property="Visibility" Value="Collapsed"/>
+                            </DataTrigger>
+                          </Style.Triggers>
+                        </Style>
+                      </Button.Style>
+                    </Button>
+                  </StackPanel>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+
+          <TextBlock Text="Approved and verified" Style="{StaticResource Section}"/>
+          <TextBlock Text="Approved = you authorized it but nothing has run yet. Verified = a completed action whose result was read back from disk." Foreground="{DynamicResource Muted}" Margin="0,0,0,6"/>
+          <TextBlock x:Name="ApprovedStatus" Text="No approved actions and no verified maintenance yet." Margin="0,0,0,8"/>
+          <TextBlock Text="Recent verified maintenance" FontWeight="SemiBold" Margin="0,0,0,4"/>
+          <ItemsControl x:Name="RecentActivity">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate><TextBlock Text="{Binding}" Margin="0,2"/></DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+
+          <Expander Margin="0,12,0,0" IsExpanded="True">
+            <Expander.Header><TextBlock Text="Recommended actions (advisory)" FontWeight="SemiBold" FontSize="15"/></Expander.Header>
+            <StackPanel Margin="4,8,4,4">
+              <TextBlock Text="Suggestions are advisory. No program, startup entry or service is automatically disabled. Each item expands to its evidence and measurable outcome." Foreground="{DynamicResource Muted}" Margin="0,0,0,8"/>
+              <ItemsControl x:Name="Recommendations">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <Expander Margin="0,0,0,8">
+                      <Expander.Header><TextBlock Text="{Binding Title}" FontWeight="SemiBold"/></Expander.Header>
+                      <StackPanel Margin="4,8,4,4">
+                        <TextBlock Text="{Binding Description}" Margin="0,0,0,6"/>
+                        <TextBlock Text="{Binding Reason}" Margin="0,0,0,6"/>
+                        <TextBlock Text="{Binding ActualImpact}" Margin="0,0,0,6"/>
+                        <TextBlock Text="{Binding MeasurableOutcome}" Margin="0,0,0,6"/>
+                        <TextBlock Text="{Binding SafeAlternative}" Foreground="{DynamicResource Accent}"/>
+                      </StackPanel>
+                    </Expander>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </Expander>
+        </StackPanel>
+      </ScrollViewer>
+
+      <!-- 2. Performance: GPU inspection, memory diagnosis, processes -->
+      <ScrollViewer x:Name="PanelPerformance" Grid.Row="0" VerticalScrollBarVisibility="Auto" Margin="20,16,20,8" Visibility="Collapsed">
+        <StackPanel>
+          <TextBlock Text="Live CPU, memory and GPU metrics are on the Dashboard." Foreground="{DynamicResource Muted}" Margin="0,0,0,4"/>
           <Border Style="{StaticResource Card}"><StackPanel>
-            <TextBlock Text="Graphics hardware" FontSize="18" FontWeight="SemiBold"/>
+            <TextBlock Text="Graphics hardware" FontSize="16" FontWeight="SemiBold"/>
             <TextBlock Text="GPU and VRAM readings come from local sensors when available; missing sensors are reported honestly, never invented. Inspecting the NVIDIA driver may wake the discrete GPU; no persistent polling." Margin="0,6,0,10"/>
             <Button Content="Inspect NVIDIA GPU" Click="Gpu_Click" HorizontalAlignment="Left"/>
-            <TextBlock x:Name="GpuStatus" Text="Not measured yet."/>
+            <TextBlock x:Name="GpuStatus" Text="Not measured yet." Margin="0,8,0,0"/>
           </StackPanel></Border>
           <TextBlock Text="Why is RAM full?" Style="{StaticResource Section}"/>
-          <WrapPanel><Button Content="Diagnose RAM" Click="Memory_Click"/><Button Content="Last high-memory capture" Click="Pressure_Click"/><Button Content="Repeated high-memory groups" Click="PressureHistory_Click"/></WrapPanel>
+          <WrapPanel>
+            <Button Content="Diagnose RAM" Click="Memory_Click"/>
+            <Button Content="Last high-memory capture" Click="Pressure_Click"/>
+            <Button Content="Repeated high-memory groups" Click="PressureHistory_Click"/>
+            <Button Content="Windows Task Manager" Click="TaskManager_Click"/>
+          </WrapPanel>
           <TextBlock x:Name="MemorySummary" Text="Run a memory diagnosis." Margin="0,8"/>
-          <DataGrid x:Name="MemoryGrid" IsReadOnly="True" CanUserAddRows="False" AutoGenerateColumns="False" Height="240">
-            <DataGrid.Columns><DataGridTextColumn Header="Process group" Binding="{Binding Name}" Width="2*"/><DataGridTextColumn Header="Count" Binding="{Binding Count}" Width="*"/><DataGridTextColumn Header="Private MiB" Binding="{Binding PrivateMiB}" Width="*"/><DataGridTextColumn Header="Working set MiB (shared)" Binding="{Binding WorkingSetMiB}" Width="2*"/></DataGrid.Columns>
+          <DataGrid x:Name="MemoryGrid" IsReadOnly="True" CanUserAddRows="False" AutoGenerateColumns="False" Height="240" VirtualizingPanel.VirtualizationMode="Recycling">
+            <DataGrid.Columns>
+              <DataGridTextColumn Header="Process group" Binding="{Binding Name}" Width="2*"/>
+              <DataGridTextColumn Header="Count" Binding="{Binding Count}" Width="*"/>
+              <DataGridTextColumn Header="Private MiB" Binding="{Binding PrivateMiB}" Width="*"/>
+              <DataGridTextColumn Header="Working set MiB (shared)" Binding="{Binding WorkingSetMiB}" Width="2*"/>
+            </DataGrid.Columns>
           </DataGrid>
-          <TextBlock x:Name="MemoryFindings" Margin="0,12"/><TextBlock x:Name="PressureTrendStatus" Text="History is local, limited to 16 high-memory observations over seven days." Margin="0,0,0,12"/>
-          <WrapPanel><Button Content="Windows Task Manager" Click="TaskManager_Click"/></WrapPanel>
+          <TextBlock x:Name="MemoryFindings" Margin="0,12"/>
+          <TextBlock x:Name="PressureTrendStatus" Text="History is local, limited to 16 high-memory observations over seven days." Margin="0,0,0,12"/>
           <TextBlock Text="Observed process CPU and memory" Style="{StaticResource Section}"/>
           <TextBlock Text="High memory use is not evidence that a program is unnecessary. Do not interrupt rendering, trading or active work." Foreground="{DynamicResource Muted}" Margin="0,0,0,8"/>
-          <ListBox x:Name="Processes" Height="220"/>
-        </StackPanel></ScrollViewer>
-      </TabItem>
+          <ListBox x:Name="Processes" Height="220" VirtualizingPanel.VirtualizationMode="Recycling"/>
+        </StackPanel>
+      </ScrollViewer>
 
-      <!-- 3. Storage & Apps: drives, large files/projects, duplicates, apps, startup, cleanup -->
-      <TabItem Header="Storage &amp; Apps" AutomationProperties.AutomationId="StorageTab">
-        <TabControl Background="{DynamicResource Bg}" BorderThickness="0" Padding="8,10,0,0">
+      <!-- 3. Storage & Apps: overview first, then focused sub-sections -->
+      <Grid x:Name="PanelStorage" Grid.Row="0" Margin="20,16,20,8" Visibility="Collapsed">
+        <TabControl x:Name="StorageTabs" Background="{DynamicResource Bg}" BorderThickness="0">
+          <TabItem Header="Overview">
+            <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="10">
+              <TextBlock Text="Storage overview" Style="{StaticResource Section}"/>
+              <TextBlock Text="Totals and available space come from Windows. Reclaimable figures are estimates from local reviews; nothing here is deleted automatically, never by age or folder name alone." Margin="0,0,0,12"/>
+              <WrapPanel>
+                <Button Content="Scan system drive" Click="ScanDrive_Click"/>
+                <Button Content="Preview temp files" Click="Preview_Click"/>
+                <Button Content="Scan for duplicates" Click="DupScan_Click" AutomationProperties.AutomationId="DupScan"/>
+                <Button Content="Windows Storage settings" Tag="ms-settings:storagesense" Click="Settings_Click"/>
+              </WrapPanel>
+              <TextBlock x:Name="OverviewTotals" Text="Loading drive totals…" FontWeight="SemiBold" Margin="0,12,0,6"/>
+              <TextBlock x:Name="OverviewReclaim" Text="Measuring reclaimable candidates…" Margin="0,0,0,8"/>
+              <TextBlock x:Name="OverviewActivity" Text="No scan or cleanup in this session yet." Foreground="{DynamicResource Muted}" Margin="0,0,0,8"/>
+              <Border Style="{StaticResource Card}"><StackPanel>
+                <TextBlock Text="How to read these numbers" FontSize="15" FontWeight="SemiBold"/>
+                <TextBlock Text="Estimated = candidate extra copies whose full content hash matched, or folder-name hints that need review. Logical = sum of file sizes as reported by NTFS, which can differ from occupied space. Actually reclaimed = bytes read back after an approved cleanup you confirmed. Use Windows Storage Sense for ongoing supported cleanup; review large projects in Explorer before moving anything." Margin="0,6,0,0"/>
+              </StackPanel></Border>
+            </StackPanel></ScrollViewer>
+          </TabItem>
           <TabItem Header="Files &amp; projects">
             <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="10">
               <TextBlock Text="Find what fills your drive" Style="{StaticResource Section}"/>
               <TextBlock Text="Read-only metadata. Logical sizes may differ from occupied space. Protected, linked and offline folders may be skipped. No project is deleted based on age." Margin="0,0,0,12"/>
               <TextBox x:Name="DiskRoot" Margin="0,0,0,8" AutomationProperties.Name="Folder to scan"/>
-              <WrapPanel><Button Content="Scan system drive" Click="ScanDrive_Click"/><Button Content="Scan my user folder" Click="ScanUser_Click"/><Button Content="Choose folder..." Click="ChooseFolder_Click"/><Button Content="Scan path" Click="ScanPath_Click"/><Button Content="Deep scan path" Click="DeepScan_Click"/><Button Content="Cancel" Click="CancelDisk_Click"/></WrapPanel>
-              <TextBlock Text="Deep scan: up to three minutes / one million entries. Select a folder for more complete coverage. To reclaim space, use Windows Storage Sense or open and review individual files; no project is automatically removed." Margin="0,0,0,8"/><TextBlock x:Name="DiskSummary" Text="No scan yet." Margin="0,8"/>
+              <WrapPanel>
+                <Button Content="Scan system drive" Click="ScanDrive_Click"/>
+                <Button Content="Scan my user folder" Click="ScanUser_Click"/>
+                <Button Content="Choose folder..." Click="ChooseFolder_Click"/>
+                <Button Content="Scan path" Click="ScanPath_Click"/>
+                <Button Content="Deep scan path" Click="DeepScan_Click"/>
+                <Button Content="Cancel" Click="CancelDisk_Click"/>
+              </WrapPanel>
+              <TextBlock Text="Deep scan: up to three minutes / one million entries. Select a folder for more complete coverage. To reclaim space, use Windows Storage Sense or open and review individual files; no project is automatically removed." Margin="0,0,0,8"/>
+              <TextBlock x:Name="DiskSummary" Text="No scan yet." Margin="0,8"/>
               <TextBlock Text="Largest observed folders" Style="{StaticResource Section}"/>
-              <DataGrid x:Name="FolderGrid" IsReadOnly="True" CanUserAddRows="False" AutoGenerateColumns="False" Height="180" MouseDoubleClick="OpenDiskItem">
-                <DataGrid.Columns><DataGridTextColumn Header="Folder" Binding="{Binding Path}" Width="3*"/><DataGridTextColumn Header="Logical size" Binding="{Binding Size}" Width="*"/><DataGridTextColumn Header="Coverage" Binding="{Binding Coverage}" Width="2*"/></DataGrid.Columns>
+              <DataGrid x:Name="FolderGrid" IsReadOnly="True" CanUserAddRows="False" AutoGenerateColumns="False" Height="180" MouseDoubleClick="OpenDiskItem" VirtualizingPanel.VirtualizationMode="Recycling">
+                <DataGrid.Columns>
+                  <DataGridTextColumn Header="Folder" Binding="{Binding Path}" Width="3*"/>
+                  <DataGridTextColumn Header="Logical size" Binding="{Binding Size}" Width="*"/>
+                  <DataGridTextColumn Header="Coverage" Binding="{Binding Coverage}" Width="2*"/>
+                </DataGrid.Columns>
               </DataGrid>
               <TextBlock Text="Large files (50 MiB or more)" Style="{StaticResource Section}"/>
-              <DataGrid x:Name="LargeGrid" IsReadOnly="True" CanUserAddRows="False" AutoGenerateColumns="False" Height="180" MouseDoubleClick="OpenDiskItem">
-                <DataGrid.Columns><DataGridTextColumn Header="File" Binding="{Binding Path}" Width="3*"/><DataGridTextColumn Header="Logical size" Binding="{Binding Size}" Width="*"/><DataGridTextColumn Header="Modified" Binding="{Binding LastWrite}" Width="*"/></DataGrid.Columns>
+              <DataGrid x:Name="LargeGrid" IsReadOnly="True" CanUserAddRows="False" AutoGenerateColumns="False" Height="180" MouseDoubleClick="OpenDiskItem" VirtualizingPanel.VirtualizationMode="Recycling">
+                <DataGrid.Columns>
+                  <DataGridTextColumn Header="File" Binding="{Binding Path}" Width="3*"/>
+                  <DataGridTextColumn Header="Logical size" Binding="{Binding Size}" Width="*"/>
+                  <DataGridTextColumn Header="Modified" Binding="{Binding LastWrite}" Width="*"/>
+                </DataGrid.Columns>
               </DataGrid>
               <TextBlock Text="Possible cache / generated build folders" Style="{StaticResource Section}"/>
               <TextBlock Text="Folder names are hints only. Check project dependencies and backups; these candidates are not certified disposable. Nested sizes can overlap." Margin="0,0,0,8"/>
-              <DataGrid x:Name="CacheGrid" IsReadOnly="True" CanUserAddRows="False" AutoGenerateColumns="False" Height="160" MouseDoubleClick="OpenDiskItem">
-                <DataGrid.Columns><DataGridTextColumn Header="Candidate" Binding="{Binding Path}" Width="3*"/><DataGridTextColumn Header="Observed size" Binding="{Binding Size}" Width="*"/><DataGridTextColumn Header="Coverage" Binding="{Binding Coverage}" Width="2*"/></DataGrid.Columns>
+              <DataGrid x:Name="CacheGrid" IsReadOnly="True" CanUserAddRows="False" AutoGenerateColumns="False" Height="160" MouseDoubleClick="OpenDiskItem" VirtualizingPanel.VirtualizationMode="Recycling">
+                <DataGrid.Columns>
+                  <DataGridTextColumn Header="Candidate" Binding="{Binding Path}" Width="3*"/>
+                  <DataGridTextColumn Header="Observed size" Binding="{Binding Size}" Width="*"/>
+                  <DataGridTextColumn Header="Coverage" Binding="{Binding Coverage}" Width="2*"/>
+                </DataGrid.Columns>
               </DataGrid>
               <TextBlock Text="Detected project folders" Style="{StaticResource Section}"/>
               <TextBlock Text="Project markers and last-write dates are clues, not proof of inactivity. Double-click a row to review its folder in Explorer." Margin="0,0,0,8"/>
-              <DataGrid x:Name="ProjectGrid" IsReadOnly="True" CanUserAddRows="False" AutoGenerateColumns="False" Height="200" MouseDoubleClick="OpenDiskItem">
-                <DataGrid.Columns><DataGridTextColumn Header="Project" Binding="{Binding Path}" Width="3*"/><DataGridTextColumn Header="Size" Binding="{Binding Size}" Width="*"/><DataGridTextColumn Header="Last write" Binding="{Binding LastWrite}" Width="*"/><DataGridTextColumn Header="Evidence" Binding="{Binding Kind}" Width="2*"/></DataGrid.Columns>
+              <DataGrid x:Name="ProjectGrid" IsReadOnly="True" CanUserAddRows="False" AutoGenerateColumns="False" Height="200" MouseDoubleClick="OpenDiskItem" VirtualizingPanel.VirtualizationMode="Recycling">
+                <DataGrid.Columns>
+                  <DataGridTextColumn Header="Project" Binding="{Binding Path}" Width="3*"/>
+                  <DataGridTextColumn Header="Size" Binding="{Binding Size}" Width="*"/>
+                  <DataGridTextColumn Header="Last write" Binding="{Binding LastWrite}" Width="*"/>
+                  <DataGridTextColumn Header="Evidence" Binding="{Binding Kind}" Width="2*"/>
+                </DataGrid.Columns>
               </DataGrid>
               <Button Content="Windows Storage settings" Tag="ms-settings:storagesense" Click="Settings_Click" HorizontalAlignment="Left"/>
             </StackPanel></ScrollViewer>
@@ -98,16 +295,28 @@
             <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="10">
               <TextBlock Text="Installed application inventory" Style="{StaticResource Section}"/>
               <TextBlock Text="Observed registry entries, not a complete Store inventory. Size is publisher-reported when available. No application is marked unnecessary or removed automatically." Margin="0,0,0,12"/>
-              <WrapPanel><Button Content="Refresh applications" Click="Apps_Click"/><Button Content="Windows Installed apps" Tag="ms-settings:appsfeatures" Click="Settings_Click"/></WrapPanel>
+              <WrapPanel>
+                <Button Content="Refresh applications" Click="Apps_Click"/>
+                <Button Content="Windows Installed apps" Tag="ms-settings:appsfeatures" Click="Settings_Click"/>
+              </WrapPanel>
               <TextBox x:Name="AppFilter" TextChanged="AppFilter_Changed" Margin="0,0,0,10" AutomationProperties.Name="Filter installed applications"/>
-              <DataGrid x:Name="AppsGrid" IsReadOnly="True" CanUserAddRows="False" AutoGenerateColumns="False" Height="360">
-                <DataGrid.Columns><DataGridTextColumn Header="Application" Binding="{Binding Name}" Width="2*"/><DataGridTextColumn Header="Publisher" Binding="{Binding Publisher}" Width="*"/><DataGridTextColumn Header="Version" Binding="{Binding Version}" Width="*"/><DataGridTextColumn Header="Reported size" Binding="{Binding Size}" Width="*"/><DataGridTextColumn Header="Last used" Binding="{Binding LastUsed}" Width="*"/></DataGrid.Columns>
+              <DataGrid x:Name="AppsGrid" IsReadOnly="True" CanUserAddRows="False" AutoGenerateColumns="False" Height="360" VirtualizingPanel.VirtualizationMode="Recycling">
+                <DataGrid.Columns>
+                  <DataGridTextColumn Header="Application" Binding="{Binding Name}" Width="2*"/>
+                  <DataGridTextColumn Header="Publisher" Binding="{Binding Publisher}" Width="*"/>
+                  <DataGridTextColumn Header="Version" Binding="{Binding Version}" Width="*"/>
+                  <DataGridTextColumn Header="Reported size" Binding="{Binding Size}" Width="*"/>
+                  <DataGridTextColumn Header="Last used" Binding="{Binding LastUsed}" Width="*"/>
+                </DataGrid.Columns>
               </DataGrid>
               <TextBlock x:Name="AppsStatus" Text="Select Refresh applications." Margin="0,10"/>
               <TextBlock Text="Uninstall leftovers (review hint)" Style="{StaticResource Section}"/>
               <TextBlock Text="Program folders not claimed by any installed application. Heuristic only — shared components and manual installs appear here; nothing is deleted." Margin="0,0,0,8"/>
-              <WrapPanel><Button Content="Check leftovers" Click="Leftovers_Click"/><Button Content="Windows Installed apps" Tag="ms-settings:appsfeatures" Click="Settings_Click"/></WrapPanel>
-              <ListBox x:Name="LeftoverList" Height="160" ScrollViewer.HorizontalScrollBarVisibility="Auto"/>
+              <WrapPanel>
+                <Button Content="Check leftovers" Click="Leftovers_Click"/>
+                <Button Content="Windows Installed apps" Tag="ms-settings:appsfeatures" Click="Settings_Click"/>
+              </WrapPanel>
+              <ListBox x:Name="LeftoverList" Height="160" ScrollViewer.HorizontalScrollBarVisibility="Auto" VirtualizingPanel.VirtualizationMode="Recycling"/>
               <TextBlock x:Name="LeftoversStatus" Text="Not checked." Margin="0,8,0,0"/>
             </StackPanel></ScrollViewer>
           </TabItem>
@@ -115,14 +324,24 @@
             <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="10">
               <TextBlock Text="Safe storage maintenance" Style="{StaticResource Section}"/>
               <Border Style="{StaticResource Card}"><StackPanel>
-                <TextBlock Text="Reclaim more space using Windows" FontSize="18" FontWeight="SemiBold"/>
+                <TextBlock Text="Reclaim more space using Windows" FontSize="15" FontWeight="SemiBold"/>
                 <TextBlock Text="Use Storage Sense for ongoing system-supported cleanup. Review temporary files, Downloads and Recycle Bin options before enabling it. Set Downloads and cloud-content removal to Never if you want those files preserved. Review large projects in Explorer; move valuable work to a separate drive only after verifying a backup. Do not manually delete Windows, WinSxS, Program Files or unknown AppData folders." Margin="0,8,0,10"/>
-                <WrapPanel><Button Content="Storage settings" Tag="ms-settings:storagesense" Click="Settings_Click"/><Button Content="Installed apps" Tag="ms-settings:appsfeatures" Click="Settings_Click"/></WrapPanel>
+                <WrapPanel>
+                  <Button Content="Storage settings" Tag="ms-settings:storagesense" Click="Settings_Click"/>
+                  <Button Content="Installed apps" Tag="ms-settings:appsfeatures" Click="Settings_Click"/>
+                </WrapPanel>
               </StackPanel></Border>
               <TextBlock Text="Only top-level .tmp/.temp files older than 14 days in your local NTFS Temp folder. Select individually; deletion is permanent. Locked, changed and linked files are skipped. Optionally approve 1–20 exact files for a single idle cleanup within 24 hours." Margin="0,0,0,12"/>
-              <WrapPanel><Button Content="Preview files" Click="Preview_Click"/><Button Content="Delete selected..." Click="Delete_Click"/><Button Content="Approve selected for idle cleanup..." Click="QueueCleanup_Click"/><Button Content="Deferred status" Click="DeferredStatus_Click"/><Button Content="Cancel approval" Click="CancelCleanup_Click"/></WrapPanel>
-              <ListBox x:Name="Files" SelectionMode="Multiple" DisplayMemberPath="Display" Height="280"/>
-              <TextBlock x:Name="DeferredStatus" Text="No deferred cleanup status loaded." Margin="0,10"/><TextBlock x:Name="CleanupStatus" Text="Preview first. Nothing has been deleted." Margin="0,10"/>
+              <WrapPanel>
+                <Button Content="Preview files" Click="Preview_Click"/>
+                <Button Content="Delete selected..." Click="Delete_Click"/>
+                <Button Content="Approve selected for idle cleanup..." Click="QueueCleanup_Click"/>
+                <Button Content="Deferred status" Click="DeferredStatus_Click"/>
+                <Button Content="Cancel approval" Click="CancelCleanup_Click"/>
+              </WrapPanel>
+              <ListBox x:Name="Files" SelectionMode="Multiple" DisplayMemberPath="Display" Height="280" VirtualizingPanel.VirtualizationMode="Recycling"/>
+              <TextBlock x:Name="DeferredStatus" Text="No deferred cleanup status loaded." Margin="0,10"/>
+              <TextBlock x:Name="CleanupStatus" Text="Preview first. Nothing has been deleted." Margin="0,10"/>
             </StackPanel></ScrollViewer>
           </TabItem>
           <TabItem Header="Duplicates">
@@ -130,76 +349,140 @@
               <TextBlock Text="Duplicate files (content-verified)" Style="{StaticResource Section}"/>
               <TextBlock Text="Files are reported only when their full SHA-256 matches — same size alone is never enough. Read-only: nothing is deleted here. Review paths in Explorer and keep the copy you want before removing anything." Margin="0,0,0,12"/>
               <TextBox x:Name="DupRoot" Margin="0,0,0,8" AutomationProperties.Name="Folder to scan for duplicates"/>
-              <WrapPanel><Button Content="Scan for duplicates" Click="DupScan_Click" AutomationProperties.AutomationId="DupScan"/><Button Content="Cancel" Click="DupCancel_Click"/></WrapPanel>
+              <WrapPanel>
+                <Button Content="Scan for duplicates" Click="DupScan_Click" AutomationProperties.AutomationId="DupScan"/>
+                <Button Content="Cancel" Click="DupCancel_Click"/>
+              </WrapPanel>
               <TextBlock x:Name="DupStatus" Text="Choose a folder and scan. Scans are bounded and fully local." Margin="0,10,0,8"/>
-              <ListBox x:Name="DupList" Height="340" MouseDoubleClick="DupList_Open" ScrollViewer.HorizontalScrollBarVisibility="Auto"/>
+              <ListBox x:Name="DupList" Height="340" MouseDoubleClick="DupList_Open" ScrollViewer.HorizontalScrollBarVisibility="Auto" VirtualizingPanel.VirtualizationMode="Recycling"/>
             </StackPanel></ScrollViewer>
           </TabItem>
           <TabItem Header="Startup">
             <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="10">
               <TextBlock Text="Startup review and recovery" Style="{StaticResource Section}"/>
               <TextBlock Text="Review current-user Run entries. Only recognized standard Spotify and Steam commands are eligible for individually approved removal. Other entries, services, drivers and work apps are review-only. Removing a Run value does not uninstall or stop an app; it affects that registration at next sign-in. Windows may have other startup registrations." Margin="0,0,0,12"/>
-              <WrapPanel><Button Content="Scan startup" Click="StartupScan_Click"/><Button Content="Remove selected registration..." Click="StartupDisable_Click"/><Button Content="Restore saved registration..." Click="StartupRestore_Click"/><Button Content="Windows Startup settings" Tag="ms-settings:startupapps" Click="Settings_Click"/></WrapPanel>
-              <ListBox x:Name="StartupEntries" DisplayMemberPath="Display" Height="320" ScrollViewer.HorizontalScrollBarVisibility="Auto"/>
+              <WrapPanel>
+                <Button Content="Scan startup" Click="StartupScan_Click"/>
+                <Button Content="Remove selected registration..." Click="StartupDisable_Click"/>
+                <Button Content="Restore saved registration..." Click="StartupRestore_Click"/>
+                <Button Content="Windows Startup settings" Tag="ms-settings:startupapps" Click="Settings_Click"/>
+              </WrapPanel>
+              <ListBox x:Name="StartupEntries" DisplayMemberPath="Display" Height="320" ScrollViewer.HorizontalScrollBarVisibility="Auto" VirtualizingPanel.VirtualizationMode="Recycling"/>
               <TextBlock x:Name="StartupStatus" Text="No changes made. Restore saved entries before uninstalling." Margin="0,10"/>
             </StackPanel></ScrollViewer>
           </TabItem>
         </TabControl>
-      </TabItem>
+      </Grid>
 
-      <!-- 4. Auto Guardian: status, policies, schedule, actions, enable/stop -->
-      <TabItem Header="Auto Guardian" AutomationProperties.AutomationId="GuardianTab">
-        <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="10">
+      <!-- 4. Auto Guardian: one master switch, clear statuses, simple setup, authorized extras, history, emergency stop -->
+      <ScrollViewer x:Name="PanelGuardian" Grid.Row="0" VerticalScrollBarVisibility="Auto" Margin="20,16,20,8" Visibility="Collapsed">
+        <StackPanel>
           <Border Style="{StaticResource Card}"><StackPanel>
-            <TextBlock Text="Background Auto Guardian" FontSize="18" FontWeight="SemiBold"/>
-            <TextBlock Text="When enabled, the background agent samples system state on an adaptive cadence, diagnoses real issues, records them, and only ever prepares safe reversible actions for your approval. It defers to gaming, rendering, meetings, low battery and thermal throttling, and works fully offline." Margin="0,8,0,10"/>
+            <TextBlock Text="Background Auto Guardian" FontSize="16" FontWeight="SemiBold"/>
+            <TextBlock Text="One switch for safe background monitoring: the agent samples system state on an adaptive cadence, diagnoses real issues, records them, and only ever prepares safe reversible actions for your approval. It defers to gaming, rendering, meetings, low battery and thermal throttling, and works fully offline. Default profile: Smart Adaptive (advisory preferences only)." Margin="0,8,0,10"/>
             <CheckBox x:Name="GuardianEnabled" Content="Enable automatic background maintenance" FontWeight="SemiBold" Margin="0,0,0,8"/>
-            <WrapPanel><Button Content="Save guardian state" Click="GuardianSave_Click" AutomationProperties.AutomationId="GuardianSave"/><Button Content="Check scheduled audit" Tag="audit-status" Click="Audit_Click"/><Button Content="Emergency stop all maintenance" Click="EmergencyStop_Click" AutomationProperties.AutomationId="EmergencyStop"/></WrapPanel>
-            <TextBlock Text="Emergency stop switches off the background agent, removes the scheduled audit, cancels pending cleanups and revokes the temp policy in one step." Foreground="{DynamicResource Muted}" Margin="0,8,0,0"/>
+            <WrapPanel>
+              <Button Content="Save guardian state" Click="GuardianSave_Click" AutomationProperties.AutomationId="GuardianSave"/>
+              <Button Content="Set up safe monitoring..." Click="GuardianSetup_Click"/>
+              <Button Content="Emergency stop all maintenance" Click="EmergencyStop_Click" AutomationProperties.AutomationId="EmergencyStop" Style="{StaticResource DangerButton}"/>
+            </WrapPanel>
+            <TextBlock Text="Set up safe monitoring turns on the background agent and registers the idle scheduled audit in one confirmed step. Emergency stop switches off the background agent, removes the scheduled audit, cancels pending cleanups and revokes the temp policy in one step." Foreground="{DynamicResource Muted}" Margin="0,8,0,0"/>
+            <TextBlock Text="When this window is closed, monitoring continues only through the scheduled audit task and its windowless worker — there is no second poller and no redundant monitor." Foreground="{DynamicResource Muted}" Margin="0,4,0,0"/>
             <TextBlock x:Name="GuardianAgentStatus" Text="Select Save guardian state to apply." Margin="0,8,0,0"/>
           </StackPanel></Border>
+
           <Border Style="{StaticResource Card}"><StackPanel>
-            <TextBlock Text="Optional scheduled audit" FontSize="18" FontWeight="SemiBold"/>
-            <TextBlock Text="Choose idle audit or active monitoring approximately every 15 minutes while signed in and plugged in. High RAM samples retain the latest local memory diagnosis. No resident optimizer process. A separate exact-file approval or explicitly authorized temporary-file policy can run when conditions permit; no automatic changes to apps. Windowless worker; local CPU, RAM and disk history (up to 48 samples) with advisory recommendations." Margin="0,8,0,12"/>
-            <WrapPanel><Button Content="Enable idle audit" Tag="enable-audit" Click="Audit_Click"/><Button Content="Enable active monitoring" Tag="enable-active-monitor" Click="Audit_Click"/><Button Content="Disable" Tag="disable-audit" Click="Audit_Click"/><Button Content="Check status" Tag="audit-status" Click="Audit_Click"/></WrapPanel>
+            <TextBlock Text="Optional scheduled audit" FontSize="16" FontWeight="SemiBold"/>
+            <TextBlock Text="Choose idle audit or active monitoring approximately every 15 minutes while signed in and plugged in; the task skips battery and heavy workloads. High RAM samples retain the latest local memory diagnosis. No resident optimizer process. A separate exact-file approval or explicitly authorized temporary-file policy can run when conditions permit; no automatic changes to apps. Windowless worker; local CPU, RAM and disk history (up to 48 samples) with advisory recommendations." Margin="0,8,0,12"/>
+            <WrapPanel>
+              <Button Content="Enable idle audit" Tag="enable-audit" Click="Audit_Click"/>
+              <Button Content="Enable active monitoring" Tag="enable-active-monitor" Click="Audit_Click"/>
+              <Button Content="Disable" Tag="disable-audit" Click="Audit_Click"/>
+              <Button Content="Check status" Tag="audit-status" Click="Audit_Click"/>
+            </WrapPanel>
             <TextBlock x:Name="AuditStatus" Text="Select Check status."/>
           </StackPanel></Border>
+
           <Border Style="{StaticResource Card}"><StackPanel>
-            <TextBlock Text="Optional low-space Temp maintenance" FontSize="18" FontWeight="SemiBold"/>
+            <TextBlock Text="Optional low-space Temp maintenance" FontSize="16" FontWeight="SemiBold"/>
             <TextBlock Text="Off by default. If you explicitly authorize the policy, the scheduled worker may permanently remove up to ten eligible top-level .tmp/.temp files (128 MiB logical total) per 24 hours, created and last written over 60 days ago. Only when the system drive and Temp share a low-space local NTFS volume, on AC, idle and with workload guards. Old age is not proof that a file is disposable. Authorization expires in 14 days. No projects, Downloads, personal folders, applications or services are targeted. Disable to revoke; a running batch must finish or be stopped via the audit control." Margin="0,8,0,10"/>
-            <WrapPanel><Button Content="Authorize limited cleanup..." Click="AutoTempEnable_Click"/><Button Content="Disable policy" Click="AutoTempDisable_Click"/><Button Content="Policy status" Click="AutoTempStatus_Click"/></WrapPanel>
+            <WrapPanel>
+              <Button Content="Authorize limited cleanup..." Click="AutoTempEnable_Click"/>
+              <Button Content="Disable policy" Click="AutoTempDisable_Click"/>
+              <Button Content="Policy status" Click="AutoTempStatus_Click"/>
+            </WrapPanel>
             <TextBlock x:Name="AutoTempStatus" Text="Not checked. No authorization on a fresh installation."/>
           </StackPanel></Border>
+
           <Border Style="{StaticResource Card}"><StackPanel>
-            <TextBlock Text="Reversible power plan" FontSize="18" FontWeight="SemiBold"/>
+            <TextBlock Text="Reversible power plan" FontSize="16" FontWeight="SemiBold"/>
             <TextBlock Text="Change only an existing Windows power plan after confirmation. High performance may increase heat and battery use; can be activated only when plugged in; remains active until changed or restored. Restore the previous plan before uninstalling." Margin="0,8,0,10"/>
-            <WrapPanel><Button Content="Current plan" Click="PowerStatus_Click"/><Button Content="Balanced..." Tag="balanced" Click="PowerApply_Click"/><Button Content="High performance..." Tag="high" Click="PowerApply_Click"/><Button Content="Restore previous..." Click="PowerRestore_Click"/></WrapPanel>
+            <WrapPanel>
+              <Button Content="Current plan" Click="PowerStatus_Click"/>
+              <Button Content="Balanced..." Tag="balanced" Click="PowerApply_Click"/>
+              <Button Content="High performance..." Tag="high" Click="PowerApply_Click"/>
+              <Button Content="Restore previous..." Click="PowerRestore_Click"/>
+            </WrapPanel>
             <TextBlock x:Name="PowerStatus" Text="Select Current plan to inspect."/>
           </StackPanel></Border>
-          <WrapPanel><Button Content="Power and battery settings" Tag="ms-settings:powersleep" Click="Settings_Click"/><Button Content="Open local maintenance reports" Click="Reports_Click"/></WrapPanel>
-        </StackPanel></ScrollViewer>
-      </TabItem>
 
-      <!-- 5. Settings & Recovery: preferences, protection, history, undo -->
-      <TabItem Header="Settings &amp; Recovery" AutomationProperties.AutomationId="RecoveryTab">
-        <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="10">
+          <Border Style="{StaticResource Card}"><StackPanel>
+            <TextBlock Text="Activity history" FontSize="16" FontWeight="SemiBold"/>
+            <TextBlock Text="Local audit samples and recommendations from the scheduled worker. Nothing here changed your system by itself." Margin="0,8,0,8"/>
+            <WrapPanel>
+              <Button Content="Load activity history" Click="History_Click"/>
+              <Button Content="Power and battery settings" Tag="ms-settings:powersleep" Click="Settings_Click"/>
+              <Button Content="Open local maintenance reports" Click="Reports_Click"/>
+            </WrapPanel>
+            <TextBlock x:Name="HistorySummary" Text="No history loaded." Margin="0,10,0,6"/>
+            <DataGrid x:Name="HistoryGrid" IsReadOnly="True" AutoGenerateColumns="False" Height="180" CanUserAddRows="False" VirtualizingPanel.VirtualizationMode="Recycling">
+              <DataGrid.Columns>
+                <DataGridTextColumn Header="Local time" Binding="{Binding LocalTime}"/>
+                <DataGridTextColumn Header="CPU" Binding="{Binding Cpu}"/>
+                <DataGridTextColumn Header="RAM" Binding="{Binding Ram}"/>
+                <DataGridTextColumn Header="Drive free" Binding="{Binding Free}"/>
+              </DataGrid.Columns>
+            </DataGrid>
+          </StackPanel></Border>
+        </StackPanel>
+      </ScrollViewer>
+
+      <!-- 5. Settings & Recovery: preferences, protection, history, undo, diagnostic report -->
+      <ScrollViewer x:Name="PanelSettings" Grid.Row="0" VerticalScrollBarVisibility="Auto" Margin="20,16,20,8" Visibility="Collapsed">
+        <StackPanel>
           <TextBlock Text="Preferences" Style="{StaticResource Section}"/>
           <Border Style="{StaticResource Card}"><StackPanel>
-            <TextBlock Text="General settings" FontSize="18" FontWeight="SemiBold"/>
+            <TextBlock Text="General settings" FontSize="16" FontWeight="SemiBold"/>
             <TextBlock Text="Profiles are advisory preferences. Protected applications are never targeted by recommendations or maintenance." Margin="0,8,0,10"/>
             <TextBlock Text="Performance profile"/>
             <ComboBox x:Name="ProfileCombo" DisplayMemberPath="Name" Width="260" HorizontalAlignment="Left" Margin="0,2,0,10"/>
             <TextBlock Text="Protected applications (recommendation preferences)"/>
-            <ListBox x:Name="ProtectedAppsList" MinHeight="70" MaxHeight="160" Margin="0,2,0,8"/>
-            <WrapPanel><TextBox x:Name="ProtectedAppInput" Width="240" Margin="0,0,8,0" AutomationProperties.Name="Add protected application"/><Button Content="Add" Click="ProtectedAdd_Click"/><Button Content="Remove selected" Click="ProtectedRemove_Click"/></WrapPanel>
-            <WrapPanel Margin="0,10,0,0"><TextBlock Text="Temp retention (days)" VerticalAlignment="Center" Margin="0,0,8,0"/><TextBox x:Name="TempRetentionBox" Width="60" AutomationProperties.Name="Temp retention days"/><CheckBox x:Name="TelemetryCheck" Content="Local diagnostics sharing (off = fully local)" Margin="16,0,0,0"/></WrapPanel>
-            <WrapPanel Margin="0,10,0,0"><Button Content="Save settings" Click="SettingsSave_Click" AutomationProperties.AutomationId="SettingsSave"/><Button Content="Reload" Click="SettingsLoad_Click"/></WrapPanel>
+            <ListBox x:Name="ProtectedAppsList" MinHeight="70" MaxHeight="160" Margin="0,2,0,8" VirtualizingPanel.VirtualizationMode="Recycling"/>
+            <WrapPanel>
+              <TextBox x:Name="ProtectedAppInput" Width="240" Margin="0,0,8,0" AutomationProperties.Name="Add protected application"/>
+              <Button Content="Add" Click="ProtectedAdd_Click"/>
+              <Button Content="Remove selected" Click="ProtectedRemove_Click"/>
+            </WrapPanel>
+            <WrapPanel Margin="0,10,0,0">
+              <TextBlock Text="Temp retention (days)" VerticalAlignment="Center" Margin="0,0,8,0"/>
+              <TextBox x:Name="TempRetentionBox" Width="60" AutomationProperties.Name="Temp retention days"/>
+              <CheckBox x:Name="TelemetryCheck" Content="Local diagnostics sharing (off = fully local)" Margin="16,0,0,0"/>
+            </WrapPanel>
+            <WrapPanel Margin="0,10,0,0">
+              <Button Content="Save settings" Click="SettingsSave_Click" AutomationProperties.AutomationId="SettingsSave"/>
+              <Button Content="Reload" Click="SettingsLoad_Click"/>
+            </WrapPanel>
             <TextBlock x:Name="SettingsStatus" Text="Settings load with the window." Margin="0,8,0,0"/>
           </StackPanel></Border>
           <TextBlock Text="Recovery records" Style="{StaticResource Section}"/>
           <TextBlock Text="Every journaled change stores the original state before it runs. Undo only a change you recognize. A conflict means the system changed after Guardian acted; nothing is overwritten." Margin="0,0,0,12"/>
-          <WrapPanel><Button Content="Refresh records" Click="RecoveryRefresh_Click" AutomationProperties.AutomationId="RecoveryRefresh"/><Button Content="Undo selected..." Click="RecoveryUndo_Click" AutomationProperties.AutomationId="RecoveryUndo"/><Button Content="Run system self-test" Click="SelfTest_Click" AutomationProperties.AutomationId="SelfTest"/></WrapPanel>
-          <DataGrid x:Name="RecoveryGrid" IsReadOnly="True" AutoGenerateColumns="False" Height="260" CanUserAddRows="False" SelectionMode="Single" Margin="0,10,0,0">
+          <WrapPanel>
+            <Button Content="Refresh records" Click="RecoveryRefresh_Click" AutomationProperties.AutomationId="RecoveryRefresh"/>
+            <Button Content="Undo selected..." Click="RecoveryUndo_Click" AutomationProperties.AutomationId="RecoveryUndo"/>
+            <Button Content="Run system self-test" Click="SelfTest_Click" AutomationProperties.AutomationId="SelfTest"/>
+            <Button Content="Save diagnostic report..." Click="DiagnosticReport_Click"/>
+          </WrapPanel>
+          <DataGrid x:Name="RecoveryGrid" IsReadOnly="True" AutoGenerateColumns="False" Height="260" CanUserAddRows="False" SelectionMode="Single" Margin="0,10,0,0" VirtualizingPanel.VirtualizationMode="Recycling">
             <DataGrid.Columns>
               <DataGridTextColumn Header="ID" Binding="{Binding ShortId}" Width="80"/>
               <DataGridTextColumn Header="Operation" Binding="{Binding OperationKey}" Width="*"/>
@@ -209,8 +492,13 @@
             </DataGrid.Columns>
           </DataGrid>
           <TextBlock x:Name="RecoveryStatus" Text="No records loaded." Margin="0,10"/>
-        </StackPanel></ScrollViewer>
-      </TabItem>
-    </TabControl>
-  </DockPanel>
+        </StackPanel>
+      </ScrollViewer>
+
+      <!-- Status bar -->
+      <Border Grid.Row="1" Padding="12,9" Background="{DynamicResource StatusBg}" CornerRadius="8" Margin="20,4,20,12">
+        <TextBlock x:Name="Status" Text="Ready. No automatic system changes."/>
+      </Border>
+    </Grid>
+  </Grid>
 </Window>
