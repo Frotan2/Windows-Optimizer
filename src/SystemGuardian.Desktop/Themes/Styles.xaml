@@ -21,12 +21,15 @@
         <Setter Property="Margin" Value="0,14,0,8"/>
     </Style>
 
-    <Style x:Key="Muted" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+    <!-- Key is MutedText, NOT Muted: Muted is a theme brush in Light/Dark, and
+         merged dictionaries resolve in reverse order (styles win), which would
+         shadow the brush and break every {DynamicResource Muted} foreground. -->
+    <Style x:Key="MutedText" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
         <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
         <Setter Property="FontSize" Value="12.5"/>
     </Style>
 
-    <Style x:Key="EmptyState" TargetType="TextBlock" BasedOn="{StaticResource {x:Type Muted}}">
+    <Style x:Key="EmptyState" TargetType="TextBlock" BasedOn="{StaticResource MutedText}">
         <Setter Property="HorizontalAlignment" Value="Center"/>
         <Setter Property="TextAlignment" Value="Center"/>
         <Setter Property="Margin" Value="0,10,0,10"/>

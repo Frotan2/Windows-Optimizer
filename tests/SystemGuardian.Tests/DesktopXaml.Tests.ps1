@@ -90,6 +90,14 @@ Describe 'Desktop resource wiring' {
         ($l -join ',') | Should -Be ($d -join ',') -Because 'theme swaps must never miss a brush'
     }
 
+    It 'Never shadows a theme brush key from Styles.xaml' {
+        # Styles.xaml is merged AFTER the theme, so a same-named key there wins
+        # the reverse lookup and would replace a brush with a Style at runtime.
+        $theme = [regex]::Matches((Get-WithoutComments $LightRaw), 'x:Key="([\w.]+)"') | ForEach-Object { $_.Groups[1].Value }
+        $shadowed = $StyleKeys | Where-Object { $_ -in $theme }
+        ($shadowed -join ', ') | Should -BeNullOrEmpty -Because 'the Muted style/brush collision broke the WPF markup compile once already'
+    }
+
     It 'Resolves every DynamicResource key used by the shell and styles' {
         $used = [regex]::Matches($Xaml + $Styles, 'DynamicResource\s+([\w.]+)') | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique
         $missing = $used | Where-Object { $_ -notin $ThemeKeys -and $_ -notin $StyleKeys }
