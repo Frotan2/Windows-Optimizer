@@ -12,7 +12,6 @@ Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "SystemGuardian.Service", "s
 EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "SystemGuardian.Cli", "src\SystemGuardian.Cli\SystemGuardian.Cli.csproj", "{E5A4C3F6-5555-4E5E-CF60-555555555555}"
 EndProject
-Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "SystemGuardian.App", "src\SystemGuardian.App\SystemGuardian.App.csproj", "{F6B5D4A7-6666-4F6F-D061-666666666666}"
 EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "SystemGuardian.Core.Tests", "tests\SystemGuardian.Core.Tests\SystemGuardian.Core.Tests.csproj", "{07C6E5B8-7777-4A77-E172-777777777777}"
 EndProject
@@ -48,10 +47,6 @@ Global
 		{E5A4C3F6-5555-4E5E-CF60-555555555555}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{E5A4C3F6-5555-4E5E-CF60-555555555555}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{E5A4C3F6-5555-4E5E-CF60-555555555555}.Release|Any CPU.Build.0 = Release|Any CPU
-		{F6B5D4A7-6666-4F6F-D061-666666666666}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
-		{F6B5D4A7-6666-4F6F-D061-666666666666}.Debug|Any CPU.Build.0 = Debug|Any CPU
-		{F6B5D4A7-6666-4F6F-D061-666666666666}.Release|Any CPU.ActiveCfg = Release|Any CPU
-		{F6B5D4A7-6666-4F6F-D061-666666666666}.Release|Any CPU.Build.0 = Release|Any CPU
 		{07C6E5B8-7777-4A77-E172-777777777777}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
 		{07C6E5B8-7777-4A77-E172-777777777777}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{07C6E5B8-7777-4A77-E172-777777777777}.Release|Any CPU.ActiveCfg = Release|Any CPU

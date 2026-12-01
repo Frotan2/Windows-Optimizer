@@ -135,13 +135,6 @@ jobs:
           $code = $LASTEXITCODE
           if ($code -ne 0) { & .github/scripts/Emit-BuildErrors.ps1 build-cli.log }
           exit $code
-      - name: Build WinUI app (warnings as errors)
-        shell: pwsh
-        run: |
-          dotnet build src/SystemGuardian.App -c Release --nologo /p:TreatWarningsAsErrors=true 2>&1 | Tee-Object -FilePath build-app.log
-          $code = $LASTEXITCODE
-          if ($code -ne 0) { & .github/scripts/Emit-BuildErrors.ps1 build-app.log }
-          exit $code
       - name: Build canonical WPF desktop (warnings as errors)
         shell: pwsh
         run: dotnet build src/SystemGuardian.Desktop -c Release --nologo /p:TreatWarningsAsErrors=true

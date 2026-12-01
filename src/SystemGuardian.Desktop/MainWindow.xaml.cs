@@ -5,9 +5,11 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
 using Microsoft.Extensions.Logging.Abstractions;
+using SystemGuardian.Core.Configuration;
 using SystemGuardian.Core.Decisions;
 using SystemGuardian.Core.Models;
 using SystemGuardian.Core.Persistence;
+using SystemGuardian.Core.Profiles;
 using SystemGuardian.Core.Platform.Windows;
 using SystemGuardian.Core.Recovery;
 using SystemGuardian.Core.Safety;
@@ -25,6 +27,8 @@ public partial class MainWindow : Window
     private IReadOnlyList<AppInventoryItem> _apps = Array.Empty<AppInventoryItem>();
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(15) };
     private TempCleanupPreview? _preview;
+    private GuardianSettings _settings = new();
+    private readonly ProfileManager _profiles = new(NullLogger<ProfileManager>.Instance);
     private CancellationTokenSource? _diskScan;
     private bool _refreshing, _busy, _closed;
     private static string DataDir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SystemGuardian");
@@ -52,6 +56,8 @@ public partial class MainWindow : Window
         {
             try { await _store.InitializeAsync(); }
             catch (Exception ex) { Status.Text = "Recovery store unavailable: " + ex.Message; }
+            try { await LoadSettingsUiAsync(); }
+            catch (Exception ex) { SettingsStatus.Text = "Settings unavailable: " + ex.Message; }
             try
             {
                 // Reconcile anything a previous session left interrupted BEFORE
@@ -176,6 +182,97 @@ public partial class MainWindow : Window
         }
         catch (Exception ex) { ReviewSummary.Text = "Review failed: " + ex.Message; }
         finally { _busy = false; }
+    }
+
+    // ---- Settings & Auto Guardian state --------------------------------
+    private async Task LoadSettingsUiAsync()
+    {
+        _settings = await _store.GetSettingsAsync();
+        GuardianEnabled.IsChecked = _settings.BackgroundAgentEnabled;
+        GuardianAgentStatus.Text = _settings.BackgroundAgentEnabled
+            ? "Background agent will run: monitor → diagnose → record, deferring to heavy workloads."
+            : "Background agent is off. Scheduled audit and approved policies still work when enabled.";
+        GuardianStatus.Text = _settings.BackgroundAgentEnabled
+            ? "Auto Guardian: ON — safe background monitoring is enabled."
+            : "Auto Guardian: OFF — enable it in the Auto Guardian tab.";
+        ProfileCombo.ItemsSource = ProfileDefinition.All;
+        ProfileCombo.SelectedItem = ProfileDefinition.For(_settings.ActiveProfile);
+        RefreshProtectedApps();
+        TempRetentionBox.Text = _settings.TempRetentionDays.ToString();
+        TelemetryCheck.IsChecked = _settings.TelemetryEnabled;
+        SettingsStatus.Text = "Settings loaded.";
+    }
+
+    private void RefreshProtectedApps()
+    {
+        ProtectedAppsList.ItemsSource = null;
+        ProtectedAppsList.ItemsSource = _settings.Protection.AppNames.OrderBy(a => a, StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    private async void SettingsLoad_Click(object sender, RoutedEventArgs e)
+    {
+        try { await LoadSettingsUiAsync(); }
+        catch (Exception ex) { SettingsStatus.Text = "Reload failed: " + ex.Message; }
+    }
+
+    private async void GuardianSave_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            _settings.BackgroundAgentEnabled = GuardianEnabled.IsChecked == true;
+            await _store.SaveSettingsAsync(_settings);
+            GuardianAgentStatus.Text = _settings.BackgroundAgentEnabled
+                ? "Saved. Background agent will run: monitor → diagnose → record, deferring to heavy workloads."
+                : "Saved. Background agent is off.";
+            GuardianStatus.Text = _settings.BackgroundAgentEnabled
+                ? "Auto Guardian: ON — safe background monitoring is enabled."
+                : "Auto Guardian: OFF — enable it in the Auto Guardian tab.";
+            Status.Text = "Auto Guardian state saved.";
+        }
+        catch (Exception ex) { GuardianAgentStatus.Text = "Save failed: " + ex.Message; }
+    }
+
+    private void ProtectedAdd_Click(object sender, RoutedEventArgs e)
+    {
+        var name = ProtectedAppInput.Text?.Trim();
+        if (string.IsNullOrEmpty(name)) return;
+        _settings.Protection.AppNames.Add(name);
+        ProtectedAppInput.Text = string.Empty;
+        RefreshProtectedApps();
+        SettingsStatus.Text = "Application added. Select Save settings to persist.";
+    }
+
+    private void ProtectedRemove_Click(object sender, RoutedEventArgs e)
+    {
+        if (ProtectedAppsList.SelectedItem is not string name) return;
+        _settings.Protection.AppNames.Remove(name);
+        RefreshProtectedApps();
+        SettingsStatus.Text = "Application removed. Select Save settings to persist.";
+    }
+
+    private async void SettingsSave_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            if (ProfileCombo.SelectedItem is ProfileDefinition def)
+            {
+                _settings.ActiveProfile = def.Profile;
+                await _profiles.SetProfileAsync(def.Profile);
+            }
+            if (int.TryParse(TempRetentionBox.Text?.Trim(), out var days) && days is >= 1 and <= 365)
+                _settings.TempRetentionDays = days;
+            else
+            { SettingsStatus.Text = "Temp retention must be between 1 and 365 days."; return; }
+            _settings.TelemetryEnabled = TelemetryCheck.IsChecked == true;
+            _settings.Protection = _settings.Protection with
+            {
+                AppNames = new HashSet<string>(_settings.Protection.AppNames, StringComparer.OrdinalIgnoreCase)
+            };
+            await _store.SaveSettingsAsync(_settings);
+            SettingsStatus.Text = "Settings saved.";
+            Status.Text = "Settings saved.";
+        }
+        catch (Exception ex) { SettingsStatus.Text = "Save failed: " + ex.Message; }
     }
 
     private void History_Click(object sender, RoutedEventArgs e)

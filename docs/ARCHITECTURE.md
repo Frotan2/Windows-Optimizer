@@ -39,10 +39,11 @@ and the boundaries between subsystems.
 
 ```
 ┌──────────────────────────────────────────────────────────────────┐
-│  Presentation            WinUI 3 (SystemGuardian.App)              │
-│  - Dashboards, Live Monitor, Managers, Recovery Center, Settings   │
+│  Presentation            WPF (SystemGuardian.Desktop)              │
+│  - Dashboard · Performance · Storage & Apps · Auto Guardian ·       │
+│    Settings & Recovery                                              │
 └───────────────▲───────────────────────────────────┬──────────────┘
-                │ MVVM (CommunityToolkit.Mvvm)        │
+                │ direct local service calls         │
 ┌───────────────┴───────────────────────────────────▼──────────────┐
 │  Application / Host     SystemGuardian.Service (background agent)   │
 │                         SystemGuardian.Cli (headless/CI)           │
@@ -81,7 +82,7 @@ and the boundaries between subsystems.
 | `SystemGuardian.Platform.Windows` | `net8.0-windows` | CIM/WMI, Performance Counters, ETW, Task Scheduler, System Restore, Storage Sense, PowerShell bridge. |
 | `SystemGuardian.PrivilegeBroker` | `net8.0-windows` | Elevated, allow-listed operation executor. |
 | `SystemGuardian.Service` | `net8.0-windows` | Background maintenance agent (packaged background task / service). |
-| `SystemGuardian.App` | `net8.0-windows` | WinUI 3 desktop UI. |
+| `SystemGuardian.Desktop` | `net8.0-windows` | Canonical WPF desktop UI (five-section layout). |
 | `SystemGuardian.Cli` | `net8.0-windows` | Headless console for CI and power users. |
 | `SystemGuardian.Core.Tests` | `net8.0` | Unit + contract tests for the core (runs on any OS). |
 

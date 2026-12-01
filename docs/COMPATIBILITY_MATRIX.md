@@ -23,7 +23,7 @@
 ## Privilege model
 | Component | Runs as |
 |---|---|
-| `SystemGuardian.App` (UI) | Standard user (no elevation prompt on launch). |
+| `SystemGuardian.Desktop` (UI) | Standard user (no elevation prompt on launch). |
 | `SystemGuardian.Service` (agent) | `LocalService` / virtual account (standard). |
 | `SystemGuardian.PrivilegeBroker` | Elevated, on-demand, code-signed, allow-listed. |
 
