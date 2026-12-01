@@ -176,7 +176,13 @@ jobs:
           $result | Select-Object TotalCount,PassedCount,FailedCount,FailedBlocksCount,FailedContainersCount,Result | Format-List | Out-String | Tee-Object -FilePath pester.log
           if ($null -eq $result -or $result.TotalCount -lt 1 -or $result.Result -ne 'Passed' -or $result.FailedCount -ne 0) {
             foreach ($failure in @($result.Failed) + @($result.FailedBlocks) + @($result.FailedContainers)) {
-              if ($null -ne $failure) { Write-Output "::error::Pester: $($failure.Name): $($failure.ErrorRecord)" }
+              if ($null -ne $failure) {
+                # Flatten to ONE line: workflow-command annotations are line-based,
+                # so multi-line ErrorRecords were being truncated to nothing.
+                $err = ($failure.ErrorRecord | Out-String) -replace '\r?\n', ' | '
+                if ($err.Length -gt 800) { $err = $err.Substring(0, 800) }
+                Write-Output "::error::Pester: $($failure.Name): $err"
+              }
             }
             throw 'Pester did not pass.'
           }
