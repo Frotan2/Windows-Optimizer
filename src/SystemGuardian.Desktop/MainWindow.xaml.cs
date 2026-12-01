@@ -920,9 +920,9 @@ public partial class MainWindow : Window
         var verified = await ReadCleanupVerifiedTotalsAsync();
         OverviewReclaim.Text =
             $"Potentially reclaimable — review each category yourself, nothing runs automatically:\n" +
-            $"  • Estimated (content-verified): {_lastDupReclaimable > 0 ? FormatBytes(_lastDupReclaimable) : "not yet measured — run a duplicate scan"} in extra copies.\n" +
+            $"  • Estimated (content-verified): {(_lastDupReclaimable > 0 ? FormatBytes(_lastDupReclaimable) : "not yet measured — run a duplicate scan")} in extra copies.\n" +
             $"  • Logical (temp preview): {temp.Items.Count} eligible top-level file(s), {tempLogical / 1048576.0:N2} MiB — candidates, not certified safe-to-delete.\n" +
-            $"  • Folder-name hints (unverified): {_lastDiskReport is null ? "not yet measured — run a drive scan" : $"{G(cacheGiB)} across {_lastDiskReport.ReviewCandidates.Count} candidate(s){(cachePartial ? " (partial coverage)" : "")}"}.\n" +
+            $"  • Folder-name hints (unverified): {(_lastDiskReport is null ? "not yet measured — run a drive scan" : $"{G(cacheGiB)} across {_lastDiskReport.ReviewCandidates.Count} candidate(s){(cachePartial ? " (partial coverage)" : "")}")}.\n" +
             $"  • Actually reclaimed (readback-confirmed): {FormatBytes(verified.Bytes)} across {verified.Runs} completed cleanup run(s).";
         OverviewActivity.Text =
             _lastDiskReport is null && _lastDupReclaimable == 0 && temp.Items.Count == 0
