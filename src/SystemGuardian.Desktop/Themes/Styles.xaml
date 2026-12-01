@@ -584,14 +584,16 @@
                                                 <ColumnDefinition Width="Auto"/>
                                                 <ColumnDefinition Width="*"/>
                                             </Grid.ColumnDefinitions>
-                                            <Path x:Name="Chevron" Data="M 0,0 L 4,4 L 0,8"
+                                            <!-- Two chevrons toggled by Visibility: Setter TargetName
+                                                 cannot address a named RotateTransform inside a
+                                                 nested template (markup-compile error). -->
+                                            <Path x:Name="ChevRight" Data="M 0,0 L 4,4 L 0,8"
+                                                  Stroke="{DynamicResource Muted}" StrokeThickness="1.8"
+                                                  Margin="0,0,9,0" VerticalAlignment="Center"/>
+                                            <Path x:Name="ChevDown" Data="M 0,0 L 4,4 L 8,0"
                                                   Stroke="{DynamicResource Muted}" StrokeThickness="1.8"
                                                   Margin="0,0,9,0" VerticalAlignment="Center"
-                                                  RenderTransformOrigin="0.5,0.5">
-                                                <Path.RenderTransform>
-                                                    <RotateTransform x:Name="ChevRotate" Angle="0"/>
-                                                </Path.RenderTransform>
-                                            </Path>
+                                                  Visibility="Collapsed"/>
                                             <!-- Nested template: bind to the Expander ancestor, not ToggleButton. -->
                                             <ContentPresenter Grid.Column="1"
                                                               Content="{Binding Header, RelativeSource={RelativeSource AncestorType=Expander}}"
@@ -605,7 +607,8 @@
                                             <Setter TargetName="Bd" Property="Background" Value="{DynamicResource RowHoverBg}"/>
                                         </Trigger>
                                         <Trigger Property="IsChecked" Value="True">
-                                            <Setter TargetName="ChevRotate" Property="Angle" Value="90"/>
+                                            <Setter TargetName="ChevRight" Property="Visibility" Value="Collapsed"/>
+                                            <Setter TargetName="ChevDown" Property="Visibility" Value="Visible"/>
                                         </Trigger>
                                     </ControlTemplate.Triggers>
                                 </ControlTemplate>
