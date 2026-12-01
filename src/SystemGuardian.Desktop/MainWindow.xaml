@@ -179,7 +179,7 @@
           </StackPanel></Border>
           <TextBlock Text="Recovery records" Style="{StaticResource Section}"/>
           <TextBlock Text="Every journaled change stores the original state before it runs. Undo only a change you recognize. A conflict means the system changed after Guardian acted; nothing is overwritten." Margin="0,0,0,12"/>
-          <WrapPanel><Button Content="Refresh records" Click="RecoveryRefresh_Click" AutomationProperties.AutomationId="RecoveryRefresh"/><Button Content="Undo selected..." Click="RecoveryUndo_Click" AutomationProperties.AutomationId="RecoveryUndo"/></WrapPanel>
+          <WrapPanel><Button Content="Refresh records" Click="RecoveryRefresh_Click" AutomationProperties.AutomationId="RecoveryRefresh"/><Button Content="Undo selected..." Click="RecoveryUndo_Click" AutomationProperties.AutomationId="RecoveryUndo"/><Button Content="Run system self-test" Click="SelfTest_Click" AutomationProperties.AutomationId="SelfTest"/></WrapPanel>
           <DataGrid x:Name="RecoveryGrid" IsReadOnly="True" AutoGenerateColumns="False" Height="260" CanUserAddRows="False" SelectionMode="Single" Margin="0,10,0,0">
             <DataGrid.Columns>
               <DataGridTextColumn Header="ID" Binding="{Binding ShortId}" Width="80"/>

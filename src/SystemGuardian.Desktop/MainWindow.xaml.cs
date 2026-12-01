@@ -6,6 +6,8 @@ using System.Windows.Controls;
 using System.Windows.Threading;
 using Microsoft.Extensions.Logging.Abstractions;
 using SystemGuardian.Core.Configuration;
+using SystemGuardian.Core.Diagnostics;
+using SystemGuardian.Core.Monitoring;
 using SystemGuardian.Core.Decisions;
 using SystemGuardian.Core.Models;
 using SystemGuardian.Core.Persistence;
@@ -23,6 +25,7 @@ public partial class MainWindow : Window
     private readonly PowerPlanManager _power = new();
     private readonly StartupManager _startup = new();
     private readonly SqliteStore _store;
+    private readonly TransactionJournal _journal;
     private readonly RecoveryEngine _recovery;
     private IReadOnlyList<AppInventoryItem> _apps = Array.Empty<AppInventoryItem>();
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(15) };
@@ -39,11 +42,12 @@ public partial class MainWindow : Window
         DiskRoot.Text = Path.GetPathRoot(Environment.SystemDirectory) ?? Environment.SystemDirectory;
         Hardware.Text = $"{Environment.MachineName}  •  Windows {Environment.OSVersion.Version.Build}  •  {Environment.ProcessorCount} logical processors";
         _store = new SqliteStore(Path.Combine(DataDir, "guardian.db"), NullLogger<SqliteStore>.Instance);
+        _journal = new TransactionJournal(Path.Combine(DataDir, "transactions.jsonl"), NullLogger<TransactionJournal>.Instance);
         _recovery = new RecoveryEngine(
             _store,
             _platform,
             NullLogger<RecoveryEngine>.Instance,
-            new TransactionJournal(Path.Combine(DataDir, "transactions.jsonl"), NullLogger<TransactionJournal>.Instance),
+            _journal,
             new OperationExecutorRegistry(new IOperationExecutor[]
             {
                 new StartupItemExecutor(),
@@ -207,6 +211,33 @@ public partial class MainWindow : Window
     {
         ProtectedAppsList.ItemsSource = null;
         ProtectedAppsList.ItemsSource = _settings.Protection.AppNames.OrderBy(a => a, StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    private async void SelfTest_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy) return;
+        _busy = true; Status.Text = "Running system self-test...";
+        try
+        {
+            var hub = new MonitoringHub(_platform, NullLogger<MonitoringHub>.Instance);
+            var engine = new DecisionEngine(DecisionEngine.DefaultRules(), NullLogger<DecisionEngine>.Instance);
+            var report = await SelfTest.RunAsync(hub, _store, engine, _journal);
+            Directory.CreateDirectory(DataDir);
+            var path = Path.Combine(DataDir, "selftest-report.json");
+            await File.WriteAllTextAsync(path, JsonSerializer.Serialize(report, new JsonSerializerOptions { WriteIndented = true }));
+            var body = string.Join("\n", report.Checks.Select(c => $"[{c.Status.ToUpperInvariant()}] {c.Name}: {c.Detail}"));
+            MessageBox.Show(
+                body + $"\n\nOwn process: CPU {report.OwnCpuPercent}% \u2022 RAM {report.OwnWorkingSetMB} MB \u2022 {report.LogicalProcessors} logical processors" +
+                (report.AllPassed ? "\n\nSELFTEST PASS" : "\n\nSELFTEST FAIL") + $"\n\nReport: {path}",
+                "System self-test",
+                MessageBoxButton.OK,
+                report.AllPassed ? MessageBoxImage.Information : MessageBoxImage.Warning);
+            Status.Text = report.AllPassed
+                ? "Self-test passed. Report saved to " + path
+                : "Self-test reported failures. See the report for details.";
+        }
+        catch (Exception ex) { Status.Text = "Self-test failed: " + ex.Message; }
+        finally { _busy = false; }
     }
 
     private async void SettingsLoad_Click(object sender, RoutedEventArgs e)
