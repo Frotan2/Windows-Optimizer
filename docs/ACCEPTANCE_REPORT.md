@@ -115,9 +115,24 @@ official version contains the complete product.
   diagnostic report (`Save diagnostic report...` writes a plain Markdown file —
   no Terminal required).
 
-**Measured in CI for this PR** (annotations on the run + `perf-report.txt` in
-`windows-build-logs`; PNGs in `ui-screenshots`) — numbers to be pasted here
-from the gate run before merge.
+**Measured in CI for this PR** (GitHub Actions `windows-latest`, shared runner,
+4 logical processors; annotations on the run + `perf-report.txt` in
+`windows-build-logs`; PNGs in `ui-screenshots`):
+
+| Scenario | Measured |
+|---|---|
+| Active scan path (`guardian benchmark`, 5 samples) | wall 2,512 ms · CPU 16 ms · avg machine CPU 0.16% · working set 28.6 MiB (peak 28.6 MiB) |
+| UI open, idle (10 s sample) | CPU 0.00% of total machine capacity · working set 131.3 MiB |
+| UI minimized (5 s sample) | CPU 0.00% · working set 131.6 MiB |
+| UI closed | desktop process exits cleanly; monitoring lives only in the scheduled worker |
+| Scheduled maintenance (`guardian scheduled-audit`) | wall 0.4 s · peak working set 28.6 MiB |
+| Rendered screenshots | 6 PNGs captured and size-asserted (≥10 KiB each) → `ui-screenshots` artifact |
+
+The prior ~252 MiB / 3.2% baseline is superseded by these runner numbers for
+regression tracking; they are an order-of-magnitude baseline on shared
+hardware, not a lab benchmark, and not the owner's laptop. UI-open idle CPU
+sampled at 0.00% over 10 s (the adaptive light tick lands outside that
+window); full-sensor reloads occur every fourth tick (≈60 s).
 
 **Upgrade chain:** 0.6.1→current and 0.7.0→current in-place upgrades both
 gated; `Directory.Build.props` FileVersion 0.8.0.0 is strictly newer than
