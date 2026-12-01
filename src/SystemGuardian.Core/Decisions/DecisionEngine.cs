@@ -66,6 +66,9 @@ public sealed class DecisionEngine : IDecisionEngine
         new MemoryPressureRule(),
         new StartupReviewRule(),
         new ResourceHogRule(),
-        new BatteryRule()
+        new BatteryRule(),
+        new GpuPressureRule(),
+        new ThermalRule(),
+        new ProjectActivityRule()
     };
 }

@@ -34,8 +34,9 @@ public static class NativeMetrics
             if (total > 0 && idle <= total) cpu = 100 * (total - idle) / total;
         }
         results.Add(new(MetricKind.CpuUsagePercent, cpu, "%", cpu.HasValue ? MetricConfidence.Measured : MetricConfidence.Unavailable, DateTimeOffset.UtcNow, "GetSystemTimes"));
-        foreach (var k in new[] { MetricKind.GpuUsagePercent, MetricKind.GpuTemperatureCelsius, MetricKind.CpuTemperatureCelsius, MetricKind.DiskSmartHealth })
-            results.Add(MetricSample.Unsupported(k, "Sensor unavailable"));
+        // GPU/thermal samples come from SensorMetrics (real sensors or honest
+        // Unavailable/Unsupported); only SMART health has no counter here.
+        results.Add(MetricSample.Unsupported(MetricKind.DiskSmartHealth, "Sensor unavailable"));
         return results;
     }
 

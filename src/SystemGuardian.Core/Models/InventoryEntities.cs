@@ -90,6 +90,14 @@ public sealed record ReliabilityInfo(
     IReadOnlyList<string> TopCrashModules);
 
 /// <summary>Driver / hardware snapshot.</summary>
+/// <summary>A user project discovered by the bounded ProjectScanner.</summary>
+public sealed record ProjectInfo(
+    string Name,
+    string Path,
+    string Kind,
+    DateTimeOffset LastWriteUtc,
+    bool ActiveRecently);
+
 public sealed record DriverInfo(
     string DeviceName,
     string DriverVersion,

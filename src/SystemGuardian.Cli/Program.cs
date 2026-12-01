@@ -212,7 +212,11 @@ static async Task RecommendAsync(IServiceProvider sp)
     var protection = await store.GetProtectionListAsync();
     var recs = await decisions.AnalyzeAsync(snap, protection);
     foreach (var r in recs)
+    {
         Console.WriteLine($"[{r.Risk}/{r.Confidence}] {r.Title} — {r.Reason}");
+        if (!string.IsNullOrWhiteSpace(r.ActualImpact)) Console.WriteLine($"  Impact: {r.ActualImpact}");
+        if (!string.IsNullOrWhiteSpace(r.MeasurableOutcome)) Console.WriteLine($"  Verify: {r.MeasurableOutcome}");
+    }
     if (recs.Count == 0) Console.WriteLine("No recommendations at this time.");
 }
 

@@ -17,7 +17,8 @@ internal static class TestData
         SecurityStatus? security = null,
         UpdateStatus? updates = null,
         ReliabilityInfo? reliability = null,
-        IReadOnlyList<DriverInfo>? drivers = null) =>
+        IReadOnlyList<DriverInfo>? drivers = null,
+        IReadOnlyList<ProjectInfo>? projects = null) =>
         new(
             DateTimeOffset.UtcNow,
             metrics ?? Array.Empty<MetricSample>(),
@@ -31,7 +32,8 @@ internal static class TestData
             security ?? new SecurityStatus(true, true, DateTimeOffset.UtcNow, true, true, false, false),
             updates ?? new UpdateStatus(true, DateTimeOffset.UtcNow, 0, null),
             reliability ?? new ReliabilityInfo(8.0, 0, Array.Empty<string>()),
-            drivers ?? Array.Empty<DriverInfo>());
+            drivers ?? Array.Empty<DriverInfo>(),
+            projects ?? Array.Empty<ProjectInfo>());
 
     public static MetricSample Measured(MetricKind kind, double value, string? unit = null) =>
         new(kind, value, unit, MetricConfidence.Measured, DateTimeOffset.UtcNow, "test");

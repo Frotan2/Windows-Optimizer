@@ -54,8 +54,13 @@ public sealed class WindowsPlatformAdapter : IPlatformAdapter, IDisposable
 
     // ---- Metrics ----------------------------------------------------------
 
-    public Task<IReadOnlyList<MetricSample>> CollectMetricsAsync(CancellationToken ct = default)
-        => NativeMetrics.CollectAsync(ct);
+    public async Task<IReadOnlyList<MetricSample>> CollectMetricsAsync(CancellationToken ct = default)
+    {
+        var results = new List<MetricSample>(await NativeMetrics.CollectAsync(ct).ConfigureAwait(false));
+        results.AddRange(SensorMetrics.CollectGpu(ct));
+        results.AddRange(SensorMetrics.CollectThermal(ct));
+        return results;
+    }
 
     // ---- Inventory --------------------------------------------------------
 
