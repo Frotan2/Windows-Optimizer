@@ -61,7 +61,6 @@
         <Setter Property="HorizontalGridLinesBrush" Value="#2C343D"/>
         <Setter Property="VerticalGridLinesBrush" Value="#2C343D"/>
         <Setter Property="BorderBrush" Value="#3A444E"/>
-        <Setter Property="RowHeaderBackground" Value="#1E242B"/>
     </Style>
     <Style TargetType="DataGridColumnHeader">
         <Setter Property="Background" Value="#262E36"/>
