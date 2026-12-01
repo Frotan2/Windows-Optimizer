@@ -15,5 +15,6 @@ public sealed record GuardianSettings
     public int IdleThresholdMinutes { get; set; } = 10;
     public int MaxBackgroundCpuPercent { get; set; } = 5;
     public bool AllowUnsignPrompt { get; set; } = false;           // owner signing required for release
+    public string Theme { get; set; } = "Light";                   // "Light" | "Dark"
     public ProtectionList Protection { get; set; } = new();
 }

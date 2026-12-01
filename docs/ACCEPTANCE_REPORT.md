@@ -51,6 +51,17 @@ gates. Compile/CI fixes along the way: PDH struct member name, MMI
 - Interactive UI responsiveness, light/dark, High-DPI on the target laptop.
 - Physical idle/disk/battery behavior.
 
+## Final increment (PR #31, head 167e55f — all six gates green)
+
+Windows build + Pester 3m05s · Core tests 31s · Static analysis 24s ·
+Upgrade 0.6.1→current 2m56s · CodeQL 4m26s (runs 46580390622 / 46580390593).
+
+Closes the remaining product-spec gaps: content-verified duplicate detection
+(full SHA-256; test proves same-partial/different-middle files are excluded),
+advisory uninstall-leftover hints, and persisted light/dark mode. The official
+`v0.7.0` release is re-pointed to the final main commit so exactly one
+official version contains the complete product.
+
 ## Explicit non-claims
 - No benchmark, timing or resource number is reported here that was not
   actually measured. CI durations above are measured; everything hardware-

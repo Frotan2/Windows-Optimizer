@@ -91,6 +91,10 @@ try
             await sp.GetRequiredService<IPersistenceStore>().InitializeAsync();
             await SelfTestAsync(sp);
             break;
+        case "duplicates":
+            Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(
+                await DuplicateFinder.FindAsync(args.Skip(1).FirstOrDefault() ?? Path.GetPathRoot(Environment.SystemDirectory)!)));
+            break;
         case "recommend":
             await sp.GetRequiredService<IPersistenceStore>().InitializeAsync();
             await RecommendAsync(sp);
@@ -110,7 +114,7 @@ try
             await RecoveryRecoverAsync(sp);
             break;
         default:
-            Console.WriteLine("Usage: guardian <selftest|audit|recommend|cleanup-preview|safety-policy|enable-audit|disable-audit|audit-status|recovery-list|recovery-undo <id>|recovery-verify|recovery-recover|broker-exec <Key> [k=v...]|broker-validate <Key> [k=v...]>");
+            Console.WriteLine("Usage: guardian <selftest|duplicates <path>|audit|recommend|cleanup-preview|safety-policy|enable-audit|disable-audit|audit-status|recovery-list|recovery-undo <id>|recovery-verify|recovery-recover|broker-exec <Key> [k=v...]|broker-validate <Key> [k=v...]>");
             Environment.ExitCode = 2;
             break;
     }

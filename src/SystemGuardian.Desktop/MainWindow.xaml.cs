@@ -31,8 +31,10 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(15) };
     private TempCleanupPreview? _preview;
     private GuardianSettings _settings = new();
+    private string _theme = "Light";
     private readonly ProfileManager _profiles = new(NullLogger<ProfileManager>.Instance);
     private CancellationTokenSource? _diskScan;
+    private CancellationTokenSource? _dupScan;
     private bool _refreshing, _busy, _closed;
     private static string DataDir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SystemGuardian");
 
@@ -40,6 +42,7 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         DiskRoot.Text = Path.GetPathRoot(Environment.SystemDirectory) ?? Environment.SystemDirectory;
+        DupRoot.Text = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         Hardware.Text = $"{Environment.MachineName}  •  Windows {Environment.OSVersion.Version.Build}  •  {Environment.ProcessorCount} logical processors";
         _store = new SqliteStore(Path.Combine(DataDir, "guardian.db"), NullLogger<SqliteStore>.Instance);
         _journal = new TransactionJournal(Path.Combine(DataDir, "transactions.jsonl"), NullLogger<TransactionJournal>.Instance);
@@ -204,6 +207,8 @@ public partial class MainWindow : Window
         RefreshProtectedApps();
         TempRetentionBox.Text = _settings.TempRetentionDays.ToString();
         TelemetryCheck.IsChecked = _settings.TelemetryEnabled;
+        _theme = string.Equals(_settings.Theme, "Dark", StringComparison.OrdinalIgnoreCase) ? "Dark" : "Light";
+        ApplyTheme();
         SettingsStatus.Text = "Settings loaded.";
     }
 
@@ -211,6 +216,81 @@ public partial class MainWindow : Window
     {
         ProtectedAppsList.ItemsSource = null;
         ProtectedAppsList.ItemsSource = _settings.Protection.AppNames.OrderBy(a => a, StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    // ---- Duplicate detection (content-verified) ------------------------
+    private async void DupScan_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy) return;
+        var root = DupRoot.Text?.Trim();
+        if (string.IsNullOrEmpty(root) || !Directory.Exists(root))
+        { DupStatus.Text = "Choose an existing folder to scan."; return; }
+        _busy = true;
+        _dupScan = new CancellationTokenSource();
+        DupList.ItemsSource = null;
+        DupStatus.Text = "Scanning for duplicates (full SHA-256 verification)...";
+        try
+        {
+            var result = await DuplicateFinder.FindAsync(root, _dupScan.Token);
+            DupList.ItemsSource = result.Groups
+                .Select(g => $"{FormatBytes(g.FileSize)} \u00d7 {g.Paths.Count}  \u2014  {string.Join("  |  ", g.Paths)}")
+                .ToList();
+            var reclaimable = result.Groups.Sum(g => g.FileSize * (g.Paths.Count - 1));
+            DupStatus.Text = result.Groups.Count == 0
+                ? $"No verified duplicates in {result.FilesScanned} file(s) scanned."
+                : $"{result.Groups.Count} verified group(s), about {FormatBytes(reclaimable)} in extra copies \u2014 {result.FilesScanned} file(s) scanned{(result.Truncated ? "; stopped at the scan bound (partial results above are still verified)" : "")}.";
+        }
+        catch (OperationCanceledException) { DupStatus.Text = "Scan cancelled."; }
+        catch (Exception ex) { DupStatus.Text = "Scan failed: " + ex.Message; }
+        finally { _dupScan?.Dispose(); _dupScan = null; _busy = false; }
+    }
+
+    private void DupCancel_Click(object sender, RoutedEventArgs e) => _dupScan?.Cancel();
+
+    private void DupList_Open(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (DupList.SelectedItem is not string line) return;
+        // Lines are formatted as "<size> x <count>  -  path | path | ...".
+        var match = System.Text.RegularExpressions.Regex.Match(line, "[A-Za-z]:\\\\[^|]+");
+        if (!match.Success) return;
+        var path = match.Value.Trim();
+        try
+        {
+            if (File.Exists(path))
+                Process.Start(new ProcessStartInfo("explorer.exe", "/select,\"" + path + "\"") { UseShellExecute = true });
+            else if (Directory.Exists(path))
+                Process.Start(new ProcessStartInfo("explorer.exe", path) { UseShellExecute = true });
+        }
+        catch { /* explorer unavailable - ignore */ }
+    }
+
+    private static string FormatBytes(long bytes)
+    {
+        string[] units = { "B", "KiB", "MiB", "GiB", "TiB" };
+        double v = bytes; var u = 0;
+        while (v >= 1024 && u < units.Length - 1) { v /= 1024; u++; }
+        return $"{v:0.##} {units[u]}";
+    }
+
+    // ---- Uninstall leftovers (advisory) --------------------------------
+    private async void Leftovers_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy) return;
+        _busy = true; LeftoversStatus.Text = "Scanning Program Files...";
+        try
+        {
+            var apps = await Task.Run(() => _platform.CollectInstalledAppsAsync());
+            var pf = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+            var pf86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
+            var roots = new[] { pf, pf86 }.Where(r => !string.IsNullOrEmpty(r)).Distinct().ToArray();
+            var hits = await Task.Run(() => UninstallLeftoverScan.Find(apps, roots));
+            LeftoverList.ItemsSource = hits.ToList();
+            LeftoversStatus.Text = hits.Count == 0
+                ? "No unclaimed program folders found."
+                : $"{hits.Count} unclaimed folder(s). Review manually — these are hints, not proof of disuse.";
+        }
+        catch (Exception ex) { LeftoversStatus.Text = "Check failed: " + ex.Message; }
+        finally { _busy = false; }
     }
 
     private async void SelfTest_Click(object sender, RoutedEventArgs e)
@@ -238,6 +318,28 @@ public partial class MainWindow : Window
         }
         catch (Exception ex) { Status.Text = "Self-test failed: " + ex.Message; }
         finally { _busy = false; }
+    }
+
+    private void ApplyTheme()
+    {
+        var dict = new ResourceDictionary { Source = new Uri($"Themes/{_theme}.xaml", UriKind.Relative) };
+        var merged = Application.Current.Resources.MergedDictionaries;
+        if (merged.Count > 0) merged[0] = dict; else merged.Add(dict);
+        if (ThemeToggle is not null)
+            ThemeToggle.Content = _theme == "Dark" ? "Light mode" : "Dark mode";
+    }
+
+    private async void ThemeToggle_Click(object sender, RoutedEventArgs e)
+    {
+        _theme = _theme == "Dark" ? "Light" : "Dark";
+        ApplyTheme();
+        try
+        {
+            _settings.Theme = _theme;
+            await _store.SaveSettingsAsync(_settings);
+            Status.Text = $"Theme set to {_theme}.";
+        }
+        catch (Exception ex) { Status.Text = "Theme applied, but saving failed: " + ex.Message; }
     }
 
     private async void SettingsLoad_Click(object sender, RoutedEventArgs e)
