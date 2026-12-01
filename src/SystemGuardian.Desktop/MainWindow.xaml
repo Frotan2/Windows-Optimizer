@@ -1,13 +1,16 @@
-<Window x:Class="SystemGuardian.Desktop.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="System Guardian" Width="1040" Height="740" MinWidth="680" MinHeight="460" Background="#F3F6F9" FontFamily="Segoe UI" FontSize="14" WindowStartupLocation="CenterScreen">
+<Window x:Class="SystemGuardian.Desktop.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="System Guardian" Width="1040" Height="740" MinWidth="680" MinHeight="460" Background="{DynamicResource Bg}" FontFamily="Segoe UI" FontSize="14" WindowStartupLocation="CenterScreen">
   <DockPanel Margin="22">
-    <Border DockPanel.Dock="Top" Background="#162D40" CornerRadius="12" Padding="20" Margin="0,0,0,14">
+    <Border DockPanel.Dock="Top" Background="{DynamicResource HeaderBg}" CornerRadius="12" Padding="20" Margin="0,0,0,14">
       <Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-        <StackPanel><TextBlock Text="SYSTEM GUARDIAN" Foreground="White" FontSize="25" FontWeight="Bold"/><TextBlock Text="Local maintenance • Personal edition • 0.7.0" Foreground="#C1D9DD" Margin="0,5,0,0"/></StackPanel>
-        <Button Grid.Column="1" Content="Refresh" Click="Refresh_Click" VerticalAlignment="Center"/>
+        <StackPanel><TextBlock Text="SYSTEM GUARDIAN" Foreground="White" FontSize="25" FontWeight="Bold"/><TextBlock Text="Local maintenance • Personal edition • 0.7.0" Foreground="{DynamicResource HeaderFg}" Margin="0,5,0,0"/></StackPanel>
+        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+          <Button x:Name="ThemeToggle" Content="Dark mode" Click="ThemeToggle_Click" AutomationProperties.AutomationId="ThemeToggle"/>
+          <Button Content="Refresh" Click="Refresh_Click"/>
+        </StackPanel>
       </Grid>
     </Border>
-    <Border DockPanel.Dock="Bottom" Padding="10" Background="#E5EEEF" CornerRadius="6" Margin="0,12,0,0"><TextBlock x:Name="Status" Text="Ready. No automatic system changes."/></Border>
-    <TabControl x:Name="Sections" Background="#F3F6F9" BorderThickness="0" Padding="0,12,0,0">
+    <Border DockPanel.Dock="Bottom" Padding="10" Background="{DynamicResource StatusBg}" CornerRadius="6" Margin="0,12,0,0"><TextBlock x:Name="Status" Text="Ready. No automatic system changes."/></Border>
+    <TabControl x:Name="Sections" Background="{DynamicResource Bg}" BorderThickness="0" Padding="0,12,0,0">
 
       <!-- 1. Dashboard: status, key issues, guardian state, last actions, Scan & Optimize -->
       <TabItem Header="Dashboard" AutomationProperties.AutomationId="DashboardTab">
@@ -17,10 +20,10 @@
           <TextBlock Text="One local review of measured resource use, available storage, supported temporary files, startup registrations and pending recovery. Nothing is changed without your individual confirmation." Margin="0,0,0,12"/>
           <WrapPanel><Button Content="Scan &amp; optimize" Click="SmartReview_Click" AutomationProperties.AutomationId="RunSmartReview" FontWeight="SemiBold" Padding="16,8"/><Button Content="Analyze system" Click="Analyze_Click"/><Button Content="Scheduled history" Click="History_Click"/><Button Content="Storage settings" Tag="ms-settings:storagesense" Click="Settings_Click"/></WrapPanel>
           <TextBlock x:Name="ReviewSummary" Text="Run a review to see measured findings." Margin="0,10,0,10" AutomationProperties.AutomationId="ReviewSummary"/>
-          <ItemsControl x:Name="ReviewFindings"><ItemsControl.ItemTemplate><DataTemplate><Border Style="{StaticResource Card}"><StackPanel><TextBlock Text="{Binding Area}" FontSize="18" FontWeight="SemiBold"/><TextBlock Text="{Binding Evidence}" Margin="0,7"/><TextBlock Text="{Binding NextStep}" Foreground="{StaticResource Accent}"/></StackPanel></Border></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
+          <ItemsControl x:Name="ReviewFindings"><ItemsControl.ItemTemplate><DataTemplate><Border Style="{StaticResource Card}"><StackPanel><TextBlock Text="{Binding Area}" FontSize="18" FontWeight="SemiBold"/><TextBlock Text="{Binding Evidence}" Margin="0,7"/><TextBlock Text="{Binding NextStep}" Foreground="{DynamicResource Accent}"/></StackPanel></Border></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
           <TextBlock Text="Recommendations" Style="{StaticResource Section}"/>
-          <TextBlock Text="Suggestions are advisory. No program, startup entry or service is automatically disabled." Foreground="{StaticResource Muted}" Margin="0,0,0,8"/>
-          <ItemsControl x:Name="Recommendations"><ItemsControl.ItemTemplate><DataTemplate><Border Style="{StaticResource Card}"><StackPanel><TextBlock Text="{Binding Title}" FontSize="18" FontWeight="SemiBold"/><TextBlock Text="{Binding Description}" Margin="0,7"/><TextBlock Text="{Binding Reason}" Margin="0,0,0,3"/><TextBlock Text="{Binding ActualImpact}" Margin="0,0,0,3"/><TextBlock Text="{Binding MeasurableOutcome}" Margin="0,0,0,3"/><TextBlock Text="{Binding SafeAlternative}" Foreground="{StaticResource Accent}"/></StackPanel></Border></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
+          <TextBlock Text="Suggestions are advisory. No program, startup entry or service is automatically disabled." Foreground="{DynamicResource Muted}" Margin="0,0,0,8"/>
+          <ItemsControl x:Name="Recommendations"><ItemsControl.ItemTemplate><DataTemplate><Border Style="{StaticResource Card}"><StackPanel><TextBlock Text="{Binding Title}" FontSize="18" FontWeight="SemiBold"/><TextBlock Text="{Binding Description}" Margin="0,7"/><TextBlock Text="{Binding Reason}" Margin="0,0,0,3"/><TextBlock Text="{Binding ActualImpact}" Margin="0,0,0,3"/><TextBlock Text="{Binding MeasurableOutcome}" Margin="0,0,0,3"/><TextBlock Text="{Binding SafeAlternative}" Foreground="{DynamicResource Accent}"/></StackPanel></Border></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
           <TextBlock Text="Last actions" Style="{StaticResource Section}"/>
           <TextBlock x:Name="HistorySummary" Text="No history loaded." Margin="0,0,0,10"/>
           <DataGrid x:Name="HistoryGrid" IsReadOnly="True" AutoGenerateColumns="False" Height="200" CanUserAddRows="False">
@@ -39,7 +42,7 @@
             <Border Style="{StaticResource Card}"><StackPanel><TextBlock Text="System drive free"/><TextBlock x:Name="Disk" Text="—" FontSize="28" FontWeight="SemiBold"/></StackPanel></Border>
             <Border Style="{StaticResource Card}"><StackPanel><TextBlock Text="Battery / AC power"/><TextBlock x:Name="Battery" Text="—" FontSize="28" FontWeight="SemiBold"/></StackPanel></Border>
           </UniformGrid>
-          <TextBlock x:Name="Hardware" Foreground="{StaticResource Muted}" Margin="0,5,0,12"/>
+          <TextBlock x:Name="Hardware" Foreground="{DynamicResource Muted}" Margin="0,5,0,12"/>
           <Border Style="{StaticResource Card}"><StackPanel>
             <TextBlock Text="Graphics hardware" FontSize="18" FontWeight="SemiBold"/>
             <TextBlock Text="GPU and VRAM readings come from local sensors when available; missing sensors are reported honestly, never invented. Inspecting the NVIDIA driver may wake the discrete GPU; no persistent polling." Margin="0,6,0,10"/>
@@ -55,14 +58,14 @@
           <TextBlock x:Name="MemoryFindings" Margin="0,12"/><TextBlock x:Name="PressureTrendStatus" Text="History is local, limited to 16 high-memory observations over seven days." Margin="0,0,0,12"/>
           <WrapPanel><Button Content="Windows Task Manager" Click="TaskManager_Click"/></WrapPanel>
           <TextBlock Text="Observed process CPU and memory" Style="{StaticResource Section}"/>
-          <TextBlock Text="High memory use is not evidence that a program is unnecessary. Do not interrupt rendering, trading or active work." Foreground="{StaticResource Muted}" Margin="0,0,0,8"/>
+          <TextBlock Text="High memory use is not evidence that a program is unnecessary. Do not interrupt rendering, trading or active work." Foreground="{DynamicResource Muted}" Margin="0,0,0,8"/>
           <ListBox x:Name="Processes" Height="220"/>
         </StackPanel></ScrollViewer>
       </TabItem>
 
       <!-- 3. Storage & Apps: drives, large files/projects, duplicates, apps, startup, cleanup -->
       <TabItem Header="Storage &amp; Apps" AutomationProperties.AutomationId="StorageTab">
-        <TabControl Background="#F3F6F9" BorderThickness="0" Padding="8,10,0,0">
+        <TabControl Background="{DynamicResource Bg}" BorderThickness="0" Padding="8,10,0,0">
           <TabItem Header="Files &amp; projects">
             <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="10">
               <TextBlock Text="Find what fills your drive" Style="{StaticResource Section}"/>
@@ -101,6 +104,11 @@
                 <DataGrid.Columns><DataGridTextColumn Header="Application" Binding="{Binding Name}" Width="2*"/><DataGridTextColumn Header="Publisher" Binding="{Binding Publisher}" Width="*"/><DataGridTextColumn Header="Version" Binding="{Binding Version}" Width="*"/><DataGridTextColumn Header="Reported size" Binding="{Binding Size}" Width="*"/></DataGrid.Columns>
               </DataGrid>
               <TextBlock x:Name="AppsStatus" Text="Select Refresh applications." Margin="0,10"/>
+              <TextBlock Text="Uninstall leftovers (review hint)" Style="{StaticResource Section}"/>
+              <TextBlock Text="Program folders not claimed by any installed application. Heuristic only — shared components and manual installs appear here; nothing is deleted." Margin="0,0,0,8"/>
+              <WrapPanel><Button Content="Check leftovers" Click="Leftovers_Click"/><Button Content="Windows Installed apps" Tag="ms-settings:appsfeatures" Click="Settings_Click"/></WrapPanel>
+              <ListBox x:Name="LeftoverList" Height="160" ScrollViewer.HorizontalScrollBarVisibility="Auto"/>
+              <TextBlock x:Name="LeftoversStatus" Text="Not checked." Margin="0,8,0,0"/>
             </StackPanel></ScrollViewer>
           </TabItem>
           <TabItem Header="Cleanup">
@@ -115,6 +123,16 @@
               <WrapPanel><Button Content="Preview files" Click="Preview_Click"/><Button Content="Delete selected..." Click="Delete_Click"/><Button Content="Approve selected for idle cleanup..." Click="QueueCleanup_Click"/><Button Content="Deferred status" Click="DeferredStatus_Click"/><Button Content="Cancel approval" Click="CancelCleanup_Click"/></WrapPanel>
               <ListBox x:Name="Files" SelectionMode="Multiple" DisplayMemberPath="Display" Height="280"/>
               <TextBlock x:Name="DeferredStatus" Text="No deferred cleanup status loaded." Margin="0,10"/><TextBlock x:Name="CleanupStatus" Text="Preview first. Nothing has been deleted." Margin="0,10"/>
+            </StackPanel></ScrollViewer>
+          </TabItem>
+          <TabItem Header="Duplicates">
+            <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="10">
+              <TextBlock Text="Duplicate files (content-verified)" Style="{StaticResource Section}"/>
+              <TextBlock Text="Files are reported only when their full SHA-256 matches — same size alone is never enough. Read-only: nothing is deleted here. Review paths in Explorer and keep the copy you want before removing anything." Margin="0,0,0,12"/>
+              <TextBox x:Name="DupRoot" Margin="0,0,0,8" AutomationProperties.Name="Folder to scan for duplicates"/>
+              <WrapPanel><Button Content="Scan for duplicates" Click="DupScan_Click" AutomationProperties.AutomationId="DupScan"/><Button Content="Cancel" Click="DupCancel_Click"/></WrapPanel>
+              <TextBlock x:Name="DupStatus" Text="Choose a folder and scan. Scans are bounded and fully local." Margin="0,10,0,8"/>
+              <ListBox x:Name="DupList" Height="340" MouseDoubleClick="DupList_Open" ScrollViewer.HorizontalScrollBarVisibility="Auto"/>
             </StackPanel></ScrollViewer>
           </TabItem>
           <TabItem Header="Startup">

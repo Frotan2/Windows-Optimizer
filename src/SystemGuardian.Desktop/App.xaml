@@ -1,19 +1,20 @@
 <Application x:Class="SystemGuardian.Desktop.App" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" StartupUri="MainWindow.xaml" ShutdownMode="OnMainWindowClose">
     <Application.Resources>
-        <SolidColorBrush x:Key="Ink" Color="#17283B"/>
-        <SolidColorBrush x:Key="Muted" Color="#526579"/>
-        <SolidColorBrush x:Key="Accent" Color="#126A60"/>
+        <Application.Resources.MergedDictionaries>
+            <!-- Active theme; swapped at runtime by MainWindow.ApplyTheme. -->
+            <ResourceDictionary Source="Themes/Light.xaml"/>
+        </Application.Resources.MergedDictionaries>
         <Style TargetType="Button">
-            <Setter Property="Background" Value="#E8F2EF"/>
-            <Setter Property="Foreground" Value="#124D46"/>
-            <Setter Property="BorderBrush" Value="#B9D5D0"/>
+            <Setter Property="Background" Value="{DynamicResource ButtonBg}"/>
+            <Setter Property="Foreground" Value="{DynamicResource ButtonFg}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource ButtonBorder}"/>
             <Setter Property="Padding" Value="13,8"/>
             <Setter Property="Margin" Value="0,0,8,8"/>
             <Setter Property="MinHeight" Value="35"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
         </Style>
         <Style TargetType="TextBlock">
-            <Setter Property="Foreground" Value="{StaticResource Ink}"/>
+            <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
             <Setter Property="TextWrapping" Value="Wrap"/>
         </Style>
         <Style x:Key="Section" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
@@ -22,8 +23,8 @@
             <Setter Property="Margin" Value="0,10,0,9"/>
         </Style>
         <Style x:Key="Card" TargetType="Border">
-            <Setter Property="Background" Value="White"/>
-            <Setter Property="BorderBrush" Value="#DCE5EC"/>
+            <Setter Property="Background" Value="{DynamicResource CardBg}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource CardBorder}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="CornerRadius" Value="12"/>
             <Setter Property="Padding" Value="18"/>

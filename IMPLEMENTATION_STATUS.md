@@ -205,3 +205,17 @@ the product simplified to one shipped UI. Verification is Windows CI only.
       `%LOCALAPPDATA%\SystemGuardian\selftest-report.json`. Non-zero exit on
       failure. Real-hardware results are NOT claimed until run on the owner's
       laptop.
+
+### Final feature completion before release (spec §4B, §6, §11)
+- [x] **Content-verified duplicates** (`DuplicateFinder`): size → partial SHA-256 →
+      full SHA-256 confirmation; read-only; bounded file/byte budgets with an
+      honest `Truncated` flag; Storage & Apps → Duplicates tab + CLI
+      `guardian duplicates <path>`; Windows tests cover same-partial/different-middle
+      mutation so only true content matches are reported.
+- [x] **Uninstall-leftover hints** (`UninstallLeftoverScan`): Program Files folders
+      claimed by no installed application, well-known shared components skipped,
+      labelled review-only; Applications tab button + test.
+- [x] **Light/Dark mode**: shared palette keys in `Themes/Light.xaml` /
+      `Themes/Dark.xaml`, runtime swap via DynamicResource, persisted in
+      `GuardianSettings.Theme`, toggle in the header; light theme keeps the
+      classic look (dark control styles load only with the dark dictionary).
