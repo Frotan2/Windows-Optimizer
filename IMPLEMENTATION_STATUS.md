@@ -7,7 +7,7 @@ Baseline 0e706d76: Core tests, static analysis, CodeQL and every C# build passed
 - Canonical unsigned audit-only installer, per-user/no elevation, self-contained app and CLI. Mandatory installer existence and disposable-runner install/audit/recommend/uninstall smoke test. No automatic deletion of user data on uninstall.
 - Remove PR-comment write requests; rely on logs/artifacts. No automatic release publication.
 ## Remaining release blockers
-- Fresh CI and installation evidence; interactive WinUI test on clean Windows; actual target hardware and resource budgets.
+- Fresh CI and installation evidence; interactive WPF test on clean Windows; actual target hardware and resource budgets.
 - Background automation, real emergency stop across processes, authenticated broker, verified inverse operations and rollback, safe cleanup, performance profiles, hardware telemetry, signed update chain.
 - Do not present the preview as a full optimizer or signed stable product. No physical laptop changes authorized by this repository work.
 
@@ -128,7 +128,7 @@ enforced. No fabricated metrics, no fake success. Two concrete defects were fixe
   integration tests + Pester on `windows-latest`). The agent could NOT be built, run, or
   exercised on physical hardware in this Linux sandbox: there is no .NET SDK, no PowerShell,
   and no Windows runtime here. Runtime/UI/hardware behavior (RTX 4060 GPU, power plans,
-  installer, interactive WinUI) therefore remains **unverified by execution** and is not
+  installer, interactive desktop UI) therefore remains **unverified by execution** and is not
   claimed as tested.
 - Genuinely incomplete areas (unchanged, still documented as such): verified inverse
   operations / general app-service rollback, authenticated broker caller identity, broad
