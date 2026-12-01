@@ -5,6 +5,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
 using Microsoft.Extensions.Logging.Abstractions;
+using SystemGuardian.Cli;
 using SystemGuardian.Core.Configuration;
 using SystemGuardian.Core.Diagnostics;
 using SystemGuardian.Core.Monitoring;
@@ -28,6 +29,7 @@ public partial class MainWindow : Window
     private readonly TransactionJournal _journal;
     private readonly RecoveryEngine _recovery;
     private IReadOnlyList<AppInventoryItem> _apps = Array.Empty<AppInventoryItem>();
+    private IReadOnlyDictionary<string, DateTimeOffset> _lastUsed = new Dictionary<string, DateTimeOffset>();
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(15) };
     private TempCleanupPreview? _preview;
     private GuardianSettings _settings = new();
@@ -408,6 +410,73 @@ public partial class MainWindow : Window
         catch (Exception ex) { SettingsStatus.Text = "Save failed: " + ex.Message; }
     }
 
+    /// <summary>
+    /// Latest UserAssist run of any executable under the app's install folder.
+    /// Pure evidence: an unknown result is shown as —, never estimated.
+    /// </summary>
+    private string FormatLastUsed(AppInventoryItem a)
+    {
+        var loc = a.InstallLocation?.Trim().TrimEnd('\\');
+        if (string.IsNullOrEmpty(loc) || loc.Length < 5) return "—";
+        var prefix = loc + "\\";
+        var found = false;
+        var best = DateTimeOffset.MinValue;
+        foreach (var kv in _lastUsed)
+        {
+            if (!kv.Key.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) continue;
+            if (!found || kv.Value > best) { best = kv.Value; found = true; }
+        }
+        return found ? best.ToLocalTime().ToString("d") : "—";
+    }
+
+    // ---- Emergency stop (spec §5): halt all automatic maintenance at once ----
+    private async void EmergencyStop_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy) return;
+        _busy = true;
+        Status.Text = "Emergency stop: halting all automatic maintenance...";
+        var stopped = new List<string>();
+        var issues = new List<string>();
+        try
+        {
+            try
+            {
+                _settings.BackgroundAgentEnabled = false;
+                await _store.SaveSettingsAsync(_settings);
+                GuardianEnabled.IsChecked = false;
+                GuardianAgentStatus.Text = "Background agent is off (emergency stop).";
+                GuardianStatus.Text = "Auto Guardian: OFF — enable it in the Auto Guardian tab.";
+                stopped.Add("background agent");
+            }
+            catch (Exception ex) { issues.Add("background agent: " + ex.Message); }
+
+            try
+            {
+                // Also cancels pending deferred cleanup and revokes the temp policy.
+                ScheduledAudit.Disable();
+                AuditStatus.Text = "Scheduled audit disabled and removed by emergency stop.";
+                stopped.Add("scheduled audit");
+                stopped.Add("pending cleanup authorizations");
+                stopped.Add("low-space temp policy");
+            }
+            catch (Exception ex) { issues.Add("scheduled audit: " + ex.Message); }
+
+            try
+            {
+                var status = new AutomaticTempPolicy().Disable();
+                AutoTempStatus.Text = status.State + ": " + status.Detail;
+            }
+            catch (Exception ex) { issues.Add("temp policy: " + ex.Message); }
+
+            var msg = "Emergency stop applied. Stopped: " + string.Join(", ", stopped) + "." +
+                (issues.Count > 0 ? " Not confirmed: " + string.Join("; ", issues) + "." : string.Empty);
+            Status.Text = msg;
+            MessageBox.Show(msg + "\n\nManual operations and recovery records are unaffected. Re-enable individual items in the Auto Guardian tab when ready.",
+                "Emergency stop", MessageBoxButton.OK, issues.Count == 0 ? MessageBoxImage.Information : MessageBoxImage.Warning);
+        }
+        finally { _busy = false; }
+    }
+
     private void History_Click(object sender, RoutedEventArgs e)
     {
         if (_busy) return;
@@ -430,6 +499,7 @@ public partial class MainWindow : Window
         try
         {
             _apps = await Task.Run(() => _platform.CollectInstalledAppsAsync());
+            _lastUsed = await Task.Run(UserAssist.ReadLastUsed);
             ShowApps();
         }
         catch (Exception ex) { AppsStatus.Text = "Inventory unavailable: " + ex.Message; }
@@ -447,9 +517,10 @@ public partial class MainWindow : Window
         var rows = _apps.Where(a => a.DisplayName.Contains(filter, StringComparison.OrdinalIgnoreCase) ||
             (a.Publisher?.Contains(filter, StringComparison.OrdinalIgnoreCase) ?? false)).OrderBy(a => a.DisplayName).Take(1000)
             .Select(a => new { Name = a.DisplayName, Publisher = a.Publisher ?? "Unknown", Version = a.Version ?? "Unknown",
-                Size = a.SizeBytes is >= 0 ? $"{a.SizeBytes.Value / 1048576.0:N1} MiB" : "Unknown" }).ToArray();
+                Size = a.SizeBytes is >= 0 ? $"{a.SizeBytes.Value / 1048576.0:N1} MiB" : "Unknown",
+                LastUsed = FormatLastUsed(a) }).ToArray();
         AppsGrid.ItemsSource = rows;
-        AppsStatus.Text = $"{rows.Length} displayed of {_apps.Count} observed entries. Inventory may be incomplete; no removal recommendation is inferred.";
+        AppsStatus.Text = $"{rows.Length} displayed of {_apps.Count} observed entries. Last used comes from Windows UserAssist (executed files under the install folder); — means unknown. Inventory may be incomplete; no removal recommendation is inferred.";
     }
 
     private async void Refresh_Click(object sender, RoutedEventArgs e) => await RefreshAsync(true);
