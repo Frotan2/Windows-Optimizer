@@ -44,6 +44,7 @@ public partial class MainWindow : Window
     // Adaptive refresh and lazy panels (spec §8: no needless work while idle).
     private int _tick;
     private bool _memoryAutoShown;
+    private NvidiaGpuReport? _lastExplicitGpu;
     private bool _storageOverviewLoaded;
     private bool _guardianStatusLoaded;
     private string? _screenshotDir;
@@ -55,6 +56,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        VersionLabel.Text = "Local maintenance • Personal edition • " + (System.Reflection.Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "unknown");
         DiskRoot.Text = Path.GetPathRoot(Environment.SystemDirectory) ?? Environment.SystemDirectory;
         DupRoot.Text = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         Hardware.Text = $"{Environment.MachineName}  •  Windows {Environment.OSVersion.Version.Build}  •  {Environment.ProcessorCount} logical processors";
@@ -246,6 +248,7 @@ public partial class MainWindow : Window
             var engine = new DecisionEngine(DecisionEngine.DefaultRules(), NullLogger<DecisionEngine>.Instance);
             var results = await Task.Run(() => engine.AnalyzeAsync(snapshot, AdvisoryProtection()));
             var memory = await memoryTask;
+            ShowMemory(memory, $"Scan snapshot at {DateTime.Now:t}");
             var rollbacks = await recoveryTask;
             var deferred = await deferredTask;
             var policy = await policyTask;
@@ -310,6 +313,7 @@ public partial class MainWindow : Window
         switch (tag)
         {
             case "overview": ShowPanel("storage"); StorageTabs.SelectedIndex = 0; break;
+            case "drive": ShowPanel("storage"); StorageTabs.SelectedIndex = 1; ScanDrive_Click(this, new RoutedEventArgs()); break;
             case "cleanup": ShowPanel("storage"); StorageTabs.SelectedIndex = 3; Preview_Click(this, new RoutedEventArgs()); break;
             case "startup": ShowPanel("storage"); StorageTabs.SelectedIndex = 5; StartupScan_Click(this, new RoutedEventArgs()); break;
             case "memory": ShowPanel("performance"); Memory_Click(this, new RoutedEventArgs()); break;
@@ -411,7 +415,7 @@ public partial class MainWindow : Window
             var reclaimable = result.Groups.Sum(g => g.FileSize * (g.Paths.Count - 1));
             _lastDupReclaimable = reclaimable;
             DupStatus.Text = result.Groups.Count == 0
-                ? $"No verified duplicates in {result.FilesScanned} file(s) scanned."
+                ? $"No verified duplicates in {result.FilesScanned} eligible local file(s) scanned.{(result.Truncated ? " Scan excluded the root or reached a scan bound." : "")}"
                 : $"{result.Groups.Count} verified group(s), about {FormatBytes(reclaimable)} in extra copies \u2014 {result.FilesScanned} file(s) scanned{(result.Truncated ? "; stopped at the scan bound (partial results above are still verified)" : "")}.";
             if (_storageOverviewLoaded) await LoadStorageOverviewAsync();
         }
@@ -745,6 +749,8 @@ public partial class MainWindow : Window
             var cpu = Value(MetricKind.CpuUsagePercent); var ram = Value(MetricKind.RamUsedPercent);
             Cpu.Text = Percent(cpu); Ram.Text = Percent(ram);
             CpuBar.Value = Math.Clamp(cpu ?? 0, 0, 100); RamBar.Value = Math.Clamp(ram ?? 0, 0, 100);
+            RamBar.SetResourceReference(Control.ForegroundProperty, ram is >= 92 ? "DangerBrush" : ram is >= 85 ? "WarningBrush" : "Accent");
+            CpuBar.SetResourceReference(Control.ForegroundProperty, cpu is >= 90 ? "DangerBrush" : cpu is >= 80 ? "WarningBrush" : "Accent");
 
             var ramAvail = Value(MetricKind.RamAvailableMB);
             RamAvail.Text = ramAvail is { } mb ? $"{mb / 1024.0:N1} GiB available" : "Available memory: unavailable";
@@ -754,20 +760,26 @@ public partial class MainWindow : Window
                 var gpuU = Value(MetricKind.GpuUsagePercent);
                 var gpuMem = Value(MetricKind.GpuMemoryMB);
                 var gpuTot = Value(MetricKind.GpuMemoryTotalMB);
-                GpuMetric.Text = gpuU is null && gpuMem is null
-                    ? "Unavailable (no sensor)"
-                    : $"{(gpuU.HasValue ? gpuU.Value.ToString("0.#") + "%" : "—")} • {(gpuMem.HasValue ? gpuMem.Value.ToString("N0") : "—")} / {(gpuTot.HasValue ? gpuTot.Value.ToString("N0") : "—")} MiB";
+                if (gpuU is null && gpuMem is null && _lastExplicitGpu is not null)
+                    ShowGpuSnapshot(_lastExplicitGpu);
+                else
+                {
+                    GpuMetric.Text = gpuU is null && gpuMem is null
+                        ? "Unavailable (no sensor)"
+                        : $"{(gpuU.HasValue ? gpuU.Value.ToString("0.#") + "%" : "—")} • {(gpuMem.HasValue ? gpuMem.Value.ToString("N0") : "—")} / {(gpuTot.HasValue ? gpuTot.Value.ToString("N0") : "—")} MiB";
+                    GpuDetail.Text = gpuU is null && gpuMem is null ? "Select Inspect GPU for an on-demand driver reading." : $"Local sensor sample at {DateTime.Now:t}";
+                }
             }
 
             // Spec §5: present memory evidence automatically when RAM is high —
             // read-only, once per episode, never a leak claim.
             if (ram is >= 85 && !_memoryAutoShown)
             {
-                _memoryAutoShown = true;
                 try
                 {
                     var report = await Task.Run(() => MemoryIntelligence.Collect());
                     ShowMemory(report, $"Auto-captured at RAM {ram:0.0}% — evidence only, nothing was changed");
+                    _memoryAutoShown = true;
                     DashAlerts.Text = $"RAM at {ram:0.0}% — process evidence is shown in Performance → Why is RAM full?. High memory use is not proof of a leak or an unnecessary app.";
                     DashAlerts.Visibility = Visibility.Visible;
                 }
@@ -805,12 +817,22 @@ public partial class MainWindow : Window
         try
         {
             var result = await NvidiaGpuInspector.InspectAsync();
+            if (result.Gpus.Count > 0) { _lastExplicitGpu = result; ShowGpuSnapshot(result); }
             string Format(double? value, string unit) => value.HasValue ? $"{value.Value:0.#}{unit}" : "Unavailable";
             GpuStatus.Text = result.Message + "\n" + string.Join("\n", result.Gpus.Select(g =>
                 $"{g.Name} • GPU {Format(g.UtilizationPercent, "%")} • VRAM {Format(g.UsedMiB, " MiB")} / {Format(g.TotalMiB, " MiB")} • {Format(g.TemperatureC, " °C")} • Driver {g.Driver}"));
         }
         catch (Exception ex) { GpuStatus.Text = "GPU unavailable: " + ex.Message; }
         finally { _busy = false; }
+    }
+
+    private void ShowGpuSnapshot(NvidiaGpuReport report)
+    {
+        var gpu = report.Gpus.FirstOrDefault();
+        if (gpu is null) return;
+        string N(double? v) => v.HasValue ? v.Value.ToString("N0") : "—";
+        GpuMetric.Text = $"{N(gpu.UtilizationPercent)}% • {N(gpu.UsedMiB)} / {N(gpu.TotalMiB)} MiB";
+        GpuDetail.Text = $"Driver snapshot at {report.Timestamp.LocalDateTime:t} (not live)";
     }
 
     private static ProtectionList AdvisoryProtection() => new()
@@ -1045,14 +1067,14 @@ public partial class MainWindow : Window
     {
         if (_busy) return;
         if (MessageBox.Show(this,
-            "Turn on safe scheduled monitoring now?\n\n• Idle audit registered (approximately hourly, signed in and on AC)\n• No resident agent or automatic application changes.\n\nExisting separately authorized cleanup policies remain in effect. Emergency stop revokes those authorizations and removes monitoring.",
+            "Turn on safe scheduled monitoring now?\n\n• Active monitoring (approximately every 15 minutes, signed in and on AC)\n• No resident agent or automatic application changes.\n\nExisting separately authorized cleanup policies remain in effect. Emergency stop revokes those authorizations and removes monitoring.",
             "Set up safe monitoring", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
         _busy = true;
         try
         {
-            if (!ScheduledAudit.IsMonitoringEnabled()) ScheduledAudit.Enable();
+            ScheduledAudit.Enable(activeMonitoring: true);
             await RunAuditCommandAsync("audit-status");
-            Status.Text = "Scheduled monitoring verified. Existing cleanup policies are unchanged.";
+            Status.Text = "Active monitoring verified. Existing cleanup policies are unchanged.";
         }
         catch (Exception ex) { Status.Text = "Setup not confirmed: " + ex.Message; }
         finally { RefreshGuardianState(); _busy = false; }
