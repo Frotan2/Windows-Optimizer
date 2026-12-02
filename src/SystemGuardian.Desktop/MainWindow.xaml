@@ -83,8 +83,8 @@
             <Button Content="Scan &amp; optimize" Click="SmartReview_Click" AutomationProperties.AutomationId="RunSmartReview" Style="{StaticResource PrimaryButton}"/>
             <Button Content="Update recommendations" Click="Analyze_Click"/>
             <Button Content="Review safe cleanup" Tag="cleanup" Click="FindingAction_Click"/>
-            <Button Content="Review drive space" Tag="overview" Click="FindingAction_Click"/>
-            <Button Content="Set up Auto Guardian" Tag="guardian" Click="FindingAction_Click"/>
+            <Button Content="Scan drive space" Tag="drive" Click="FindingAction_Click"/>
+            <Button Content="Set up Auto Guardian" Tag="setup-guardian" Click="FindingAction_Click"/>
             <Button Content="Storage settings" Tag="ms-settings:storagesense" Click="Settings_Click"/>
           </WrapPanel>
           <ProgressBar x:Name="ScanProgress" IsIndeterminate="True" Visibility="Collapsed" Margin="0,4,0,6"/>
@@ -351,7 +351,7 @@
           <TabItem Header="Duplicates">
             <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="10">
               <TextBlock Text="Duplicate files (content-verified)" Style="{StaticResource Section}"/>
-              <TextBlock Text="Files are reported only when their full SHA-256 matches — same size alone is never enough. Read-only: nothing is deleted here. Review paths in Explorer and keep the copy you want before removing anything." Margin="0,0,0,12"/>
+              <TextBlock Text="Files are reported only when their full SHA-256 matches — same size alone is never enough. Offline, linked and known cloud folders are excluded. Read-only: nothing is deleted here. Review paths in Explorer and keep the copy you want before removing anything." Margin="0,0,0,12"/>
               <TextBox x:Name="DupRoot" Margin="0,0,0,8" AutomationProperties.Name="Folder to scan for duplicates"/>
               <WrapPanel>
                 <Button Content="Scan for duplicates" Click="DupScan_Click" AutomationProperties.AutomationId="DupScan"/>
@@ -390,7 +390,7 @@
               <Button Content="Set up safe monitoring..." Click="GuardianSetup_Click"/>
               <Button Content="Emergency stop all maintenance" Click="EmergencyStop_Click" AutomationProperties.AutomationId="EmergencyStop" Style="{StaticResource DangerButton}"/>
             </WrapPanel>
-            <TextBlock Text="Set up safe monitoring registers the owned idle scheduled task in one confirmed step. Turning monitoring off or using Emergency stop removes that task and revokes cleanup authorizations." Foreground="{DynamicResource Muted}" Margin="0,8,0,0"/>
+            <TextBlock Text="Set up safe monitoring registers active monitoring about every 15 minutes in one confirmed step. Turning monitoring off or using Emergency stop removes that task and revokes cleanup authorizations." Foreground="{DynamicResource Muted}" Margin="0,8,0,0"/>
             <TextBlock Text="When this window is closed, monitoring continues only through the scheduled audit task and its windowless worker — there is no second poller and no redundant monitor." Foreground="{DynamicResource Muted}" Margin="0,4,0,0"/>
             <TextBlock x:Name="GuardianAgentStatus" Text="Checking the owned scheduled task…" Margin="0,8,0,0"/>
           </StackPanel></Border>
