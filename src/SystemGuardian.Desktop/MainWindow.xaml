@@ -379,21 +379,21 @@
         <StackPanel>
           <Border Style="{StaticResource Card}"><StackPanel>
             <TextBlock Text="Background Auto Guardian" FontSize="16" FontWeight="SemiBold"/>
-            <TextBlock Text="One switch for safe background monitoring: the agent samples system state on an adaptive cadence, diagnoses real issues, records them, and only ever prepares safe reversible actions for your approval. It defers to gaming, rendering, meetings, low battery and thermal throttling, and works fully offline. Default profile: Smart Adaptive (advisory preferences only)." Margin="0,8,0,10"/>
-            <CheckBox x:Name="GuardianEnabled" Content="Enable automatic background maintenance" FontWeight="SemiBold" Margin="0,0,0,8"/>
+            <TextBlock Text="One switch for local scheduled monitoring. It records measured resource use, captures memory pressure evidence, and offers advisory recommendations. No resident service or automatic application changes. Cleanup requires separate authorization and workload guards." Margin="0,8,0,10"/>
+            <CheckBox x:Name="GuardianEnabled" Content="Enable scheduled monitoring" FontWeight="SemiBold" Margin="0,0,0,8"/>
             <WrapPanel>
-              <Button Content="Save guardian state" Click="GuardianSave_Click" AutomationProperties.AutomationId="GuardianSave"/>
+              <Button Content="Apply monitoring state" Click="GuardianSave_Click" AutomationProperties.AutomationId="GuardianSave"/>
               <Button Content="Set up safe monitoring..." Click="GuardianSetup_Click"/>
               <Button Content="Emergency stop all maintenance" Click="EmergencyStop_Click" AutomationProperties.AutomationId="EmergencyStop" Style="{StaticResource DangerButton}"/>
             </WrapPanel>
-            <TextBlock Text="Set up safe monitoring turns on the background agent and registers the idle scheduled audit in one confirmed step. Emergency stop switches off the background agent, removes the scheduled audit, cancels pending cleanups and revokes the temp policy in one step." Foreground="{DynamicResource Muted}" Margin="0,8,0,0"/>
+            <TextBlock Text="Set up safe monitoring registers the owned idle scheduled task in one confirmed step. Turning monitoring off or using Emergency stop removes that task and revokes cleanup authorizations." Foreground="{DynamicResource Muted}" Margin="0,8,0,0"/>
             <TextBlock Text="When this window is closed, monitoring continues only through the scheduled audit task and its windowless worker — there is no second poller and no redundant monitor." Foreground="{DynamicResource Muted}" Margin="0,4,0,0"/>
-            <TextBlock x:Name="GuardianAgentStatus" Text="Select Save guardian state to apply." Margin="0,8,0,0"/>
+            <TextBlock x:Name="GuardianAgentStatus" Text="Checking the owned scheduled task…" Margin="0,8,0,0"/>
           </StackPanel></Border>
 
           <Border Style="{StaticResource Card}"><StackPanel>
             <TextBlock Text="Optional scheduled audit" FontSize="16" FontWeight="SemiBold"/>
-            <TextBlock Text="Choose idle audit or active monitoring approximately every 15 minutes while signed in and plugged in; the task skips battery and heavy workloads. High RAM samples retain the latest local memory diagnosis. No resident optimizer process. A separate exact-file approval or explicitly authorized temporary-file policy can run when conditions permit; no automatic changes to apps. Windowless worker; local CPU, RAM and disk history (up to 48 samples) with advisory recommendations." Margin="0,8,0,12"/>
+            <TextBlock Text="Choose hourly idle audit or active monitoring approximately every 15 minutes while signed in and plugged in. Cleanup separately checks idle, battery and workload conditions. High RAM samples retain the latest local memory diagnosis. No resident optimizer process. A separate exact-file approval or explicitly authorized temporary-file policy can run when conditions permit; no automatic changes to apps. Windowless worker; local CPU, RAM and disk history (up to 48 samples) with advisory recommendations." Margin="0,8,0,12"/>
             <WrapPanel>
               <Button Content="Enable idle audit" Tag="enable-audit" Click="Audit_Click"/>
               <Button Content="Enable active monitoring" Tag="enable-active-monitor" Click="Audit_Click"/>
