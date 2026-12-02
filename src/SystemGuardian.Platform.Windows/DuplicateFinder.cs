@@ -32,8 +32,13 @@ public static class DuplicateFinder
     internal static bool IsExcludedAttribute(FileAttributes attrs) =>
         (attrs & (FileAttributes.ReparsePoint | FileAttributes.Offline | (FileAttributes)0x00040000 | (FileAttributes)0x00400000)) != 0;
 
-    private static bool IsExcludedDirectory(string name) => SkipDirs.Contains(name)
-        || name.StartsWith("OneDrive - ", StringComparison.OrdinalIgnoreCase);
+    private static bool IsCloudDirectory(string name) => name.Equals("OneDrive", StringComparison.OrdinalIgnoreCase)
+        || name.StartsWith("OneDrive - ", StringComparison.OrdinalIgnoreCase)
+        || name.Equals("CrossDevice", StringComparison.OrdinalIgnoreCase)
+        || name.Equals("Dropbox", StringComparison.OrdinalIgnoreCase)
+        || name.Equals("iCloudDrive", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsExcludedDirectory(string name) => SkipDirs.Contains(name) || IsCloudDirectory(name);
 
     private static bool IsLocalPath(string path)
     {
@@ -44,7 +49,7 @@ public static class DuplicateFinder
             if (root is null || new DriveInfo(root).DriveType != DriveType.Fixed) return false;
             if (IsExcludedAttribute(File.GetAttributes(full))) return false;
             for (DirectoryInfo? parent = new DirectoryInfo(full).Parent; parent is not null; parent = parent.Parent)
-                if (IsExcludedDirectory(parent.Name) || IsExcludedAttribute(parent.Attributes)) return false;
+                if (IsCloudDirectory(parent.Name) || IsExcludedAttribute(parent.Attributes)) return false;
             return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or System.Security.SecurityException)
@@ -58,7 +63,7 @@ public static class DuplicateFinder
         if (string.IsNullOrWhiteSpace(root) || !Directory.Exists(root))
             return new DuplicateScanResult(Array.Empty<DuplicateGroup>(), 0, false);
 
-        if (!IsLocalPath(root) || IsExcludedDirectory(new DirectoryInfo(root).Name))
+        if (!IsLocalPath(root) || IsCloudDirectory(new DirectoryInfo(root).Name))
             return new DuplicateScanResult(Array.Empty<DuplicateGroup>(), 0, true);
 
         var files = new List<(string Path, long Size)>();
@@ -71,7 +76,7 @@ public static class DuplicateFinder
             {
                 ct.ThrowIfCancellationRequested();
                 var dir = stack.Pop();
-                if (!IsLocalPath(dir)) { truncated = true; continue; }
+                if (!IsLocalPath(dir)) continue;
                 IEnumerable<string> dirs, filesEnum;
                 try
                 {
