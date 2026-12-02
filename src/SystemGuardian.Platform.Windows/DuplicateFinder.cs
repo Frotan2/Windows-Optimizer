@@ -24,8 +24,32 @@ public static class DuplicateFinder
     {
         "Windows", "Program Files", "Program Files (x86)", "ProgramData",
         "$Recycle.Bin", "System Volume Information", "AppData", "node_modules",
-        ".git", ".nuget", "OneDrive"
+        ".git", ".nuget", "OneDrive", "CrossDevice", "Dropbox", "iCloudDrive"
     };
+
+    // Windows FILE_ATTRIBUTE_RECALL_ON_OPEN and RECALL_ON_DATA_ACCESS may
+    // appear even without Offline. Treat all placeholders and links as excluded.
+    internal static bool IsExcludedAttribute(FileAttributes attrs) =>
+        (attrs & (FileAttributes.ReparsePoint | FileAttributes.Offline | (FileAttributes)0x00040000 | (FileAttributes)0x00400000)) != 0;
+
+    private static bool IsExcludedDirectory(string name) => SkipDirs.Contains(name)
+        || name.StartsWith("OneDrive - ", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsLocalPath(string path)
+    {
+        try
+        {
+            var full = Path.GetFullPath(path);
+            var root = Path.GetPathRoot(full);
+            if (root is null || new DriveInfo(root).DriveType != DriveType.Fixed) return false;
+            if (IsExcludedAttribute(File.GetAttributes(full))) return false;
+            for (DirectoryInfo? parent = new DirectoryInfo(full).Parent; parent is not null; parent = parent.Parent)
+                if (IsExcludedDirectory(parent.Name) || IsExcludedAttribute(parent.Attributes)) return false;
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or System.Security.SecurityException)
+        { return false; }
+    }
 
     public static async Task<DuplicateScanResult> FindAsync(
         string root, CancellationToken ct = default,
@@ -33,6 +57,9 @@ public static class DuplicateFinder
     {
         if (string.IsNullOrWhiteSpace(root) || !Directory.Exists(root))
             return new DuplicateScanResult(Array.Empty<DuplicateGroup>(), 0, false);
+
+        if (!IsLocalPath(root) || IsExcludedDirectory(new DirectoryInfo(root).Name))
+            return new DuplicateScanResult(Array.Empty<DuplicateGroup>(), 0, true);
 
         var files = new List<(string Path, long Size)>();
         var truncated = false;
@@ -44,6 +71,7 @@ public static class DuplicateFinder
             {
                 ct.ThrowIfCancellationRequested();
                 var dir = stack.Pop();
+                if (!IsLocalPath(dir)) { truncated = true; continue; }
                 IEnumerable<string> dirs, filesEnum;
                 try
                 {
@@ -57,7 +85,7 @@ public static class DuplicateFinder
                     try
                     {
                         var attr = File.GetAttributes(f);
-                        if ((attr & FileAttributes.ReparsePoint) != 0) continue; // no symlink loops
+                        if (IsExcludedAttribute(attr)) continue; // never open known placeholders or links
                         var len = new FileInfo(f).Length;
                         if (len <= 0) continue;
                         files.Add((f, len));
@@ -70,8 +98,8 @@ public static class DuplicateFinder
                 {
                     try
                     {
-                        if ((File.GetAttributes(d) & FileAttributes.ReparsePoint) != 0) continue;
-                        if (SkipDirs.Contains(Path.GetFileName(d))) continue;
+                        if (IsExcludedAttribute(File.GetAttributes(d))) continue;
+                        if (IsExcludedDirectory(Path.GetFileName(d))) continue;
                         stack.Push(d);
                     }
                     catch { /* isolated */ }
@@ -96,6 +124,7 @@ public static class DuplicateFinder
                 ct.ThrowIfCancellationRequested();
                 try
                 {
+                    if (!IsLocalPath(path)) continue;
                     var partial = PartialSha256(path);
                     if (partial is null) continue;
                     if (!byPartial.TryGetValue(partial, out var list))
@@ -117,7 +146,10 @@ public static class DuplicateFinder
                     ct.ThrowIfCancellationRequested();
                     try
                     {
+                        if (!IsLocalPath(path)) continue;
+                        if (sizeGroup.Key > maxHashBytes - hashed) { truncated = true; break; }
                         using var stream = File.OpenRead(path);
+                        if (stream.Length != sizeGroup.Key) continue;
                         hashed += stream.Length;
                         var full = Convert.ToHexString(SHA256.HashData(stream));
                         if (!byFull.TryGetValue(full, out var list))
