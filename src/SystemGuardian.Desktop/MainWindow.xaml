@@ -1,4 +1,4 @@
-<Window x:Class="SystemGuardian.Desktop.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="System Guardian" Width="1280" Height="840" MinWidth="1024" MinHeight="640" Background="{DynamicResource Bg}" FontFamily="Segoe UI Variable Display, Segoe UI" FontSize="14" WindowStartupLocation="CenterScreen">
+<Window x:Class="SystemGuardian.Desktop.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="System Guardian" Width="1280" Height="840" MinWidth="1024" MinHeight="640" Background="{DynamicResource Bg}" Foreground="{DynamicResource Ink}" FontFamily="Segoe UI Variable Display, Segoe UI" FontSize="14" WindowStartupLocation="CenterScreen">
   <Grid>
     <Grid.ColumnDefinitions>
       <ColumnDefinition Width="240"/>
@@ -10,7 +10,7 @@
       <DockPanel LastChildFill="True">
         <StackPanel DockPanel.Dock="Top" Margin="18,20,18,14">
           <TextBlock Text="SYSTEM GUARDIAN" Foreground="White" FontSize="21" FontWeight="Bold"/>
-          <TextBlock Text="Local maintenance • Personal edition • 0.8.0" Foreground="{DynamicResource SidebarMuted}" FontSize="11.5" Margin="0,5,0,0"/>
+          <TextBlock x:Name="VersionLabel" Text="Local maintenance • Personal edition" Foreground="{DynamicResource SidebarMuted}" FontSize="11.5" Margin="0,5,0,0"/>
         </StackPanel>
         <StackPanel DockPanel.Dock="Bottom" Margin="12,0,12,14">
           <Button x:Name="ThemeToggle" Content="Dark mode" Click="ThemeToggle_Click" AutomationProperties.AutomationId="ThemeToggle" Style="{StaticResource SidebarButton}"/>
@@ -57,7 +57,8 @@
             <Border Style="{StaticResource MetricCard}"><StackPanel>
               <TextBlock Text="GPU / VRAM" Style="{StaticResource MetricLabel}"/>
               <TextBlock x:Name="GpuMetric" Text="—" Style="{StaticResource MetricValue}" FontSize="20"/>
-              <TextBlock Text="Local sensor sample; missing sensors stay unavailable." Style="{StaticResource MetricDetail}"/>
+              <TextBlock x:Name="GpuDetail" Text="Local sensor sample; select Inspect GPU when unavailable." Style="{StaticResource MetricDetail}"/>
+              <Button Content="Inspect GPU" Click="Gpu_Click" HorizontalAlignment="Left" Margin="0,6,0,0"/>
             </StackPanel></Border>
             <Border Style="{StaticResource MetricCard}"><StackPanel>
               <TextBlock Text="System drive free" Style="{StaticResource MetricLabel}"/>
@@ -81,6 +82,9 @@
           <WrapPanel>
             <Button Content="Scan &amp; optimize" Click="SmartReview_Click" AutomationProperties.AutomationId="RunSmartReview" Style="{StaticResource PrimaryButton}"/>
             <Button Content="Update recommendations" Click="Analyze_Click"/>
+            <Button Content="Review safe cleanup" Tag="cleanup" Click="FindingAction_Click"/>
+            <Button Content="Review drive space" Tag="overview" Click="FindingAction_Click"/>
+            <Button Content="Set up Auto Guardian" Tag="guardian" Click="FindingAction_Click"/>
             <Button Content="Storage settings" Tag="ms-settings:storagesense" Click="Settings_Click"/>
           </WrapPanel>
           <ProgressBar x:Name="ScanProgress" IsIndeterminate="True" Visibility="Collapsed" Margin="0,4,0,6"/>
@@ -455,7 +459,7 @@
             <TextBlock Text="General settings" FontSize="16" FontWeight="SemiBold"/>
             <TextBlock Text="Profiles are advisory preferences. Protected applications are never targeted by recommendations or maintenance." Margin="0,8,0,10"/>
             <TextBlock Text="Performance profile"/>
-            <ComboBox x:Name="ProfileCombo" DisplayMemberPath="Name" Width="260" HorizontalAlignment="Left" Margin="0,2,0,10"/>
+            <ComboBox x:Name="ProfileCombo" Width="260" HorizontalAlignment="Left" Margin="0,2,0,10"><ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding Name}"/></DataTemplate></ComboBox.ItemTemplate></ComboBox>
             <TextBlock Text="Protected applications (recommendation preferences)"/>
             <ListBox x:Name="ProtectedAppsList" MinHeight="70" MaxHeight="160" Margin="0,2,0,8" VirtualizingPanel.VirtualizationMode="Recycling"/>
             <WrapPanel>
