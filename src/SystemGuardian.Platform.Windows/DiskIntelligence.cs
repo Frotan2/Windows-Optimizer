@@ -26,7 +26,10 @@ public static class DiskIntelligence
         _ => 2
     };
 
-    private static bool Skip(FileAttributes attrs) => (attrs & (FileAttributes.ReparsePoint | FileAttributes.Offline)) != 0;
+    private static bool Skip(FileAttributes attrs) => (attrs & (FileAttributes.ReparsePoint | FileAttributes.Offline | (FileAttributes)0x00040000 | (FileAttributes)0x00400000)) != 0;
+    private static bool CloudFolder(string name) => name.Equals("CrossDevice", StringComparison.OrdinalIgnoreCase)
+        || name.Equals("OneDrive", StringComparison.OrdinalIgnoreCase) || name.StartsWith("OneDrive - ", StringComparison.OrdinalIgnoreCase)
+        || name.Equals("Dropbox", StringComparison.OrdinalIgnoreCase) || name.Equals("iCloudDrive", StringComparison.OrdinalIgnoreCase);
     private sealed class Total
     {
         public long Bytes, Files;
@@ -49,7 +52,7 @@ public static class DiskIntelligence
         var drive = new DriveInfo(volume);
         if (drive.DriveType != DriveType.Fixed || !drive.IsReady) throw new InvalidOperationException("Select an available local fixed drive or folder.");
         for (DirectoryInfo? d = new(root); d is not null; d = d.Parent)
-            if (Skip(d.Attributes)) throw new InvalidOperationException("Linked or offline roots are not scanned.");
+            if (Skip(d.Attributes) || CloudFolder(d.Name)) throw new InvalidOperationException("Linked, offline or cloud roots are not scanned.");
         var watch = Stopwatch.StartNew();
         long visited = 0, skipped = 0;
         var folders = new PriorityQueue<DiskItem, long>();
@@ -68,7 +71,7 @@ public static class DiskIntelligence
             if (depth > 40 || Limit() || visited >= entryLimit || watch.Elapsed >= deadline) { result.Complete = false; return result; }
             try
             {
-                if (Skip(dir.Attributes)) { skipped++; result.Complete = false; return result; }
+                if (Skip(dir.Attributes) || CloudFolder(dir.Name)) { skipped++; result.Complete = false; return result; }
                 // Only materialize the immediate root, capped to keep memory bounded.
                 // Descendant enumeration remains streaming.
                 FileSystemInfo[]? rootEntries = depth == 0 ? dir.EnumerateFileSystemInfos().Take(10001).ToArray() : null;

@@ -83,6 +83,16 @@ Describe 'Desktop shell wiring' {
             $xaml | Should -Match 'Enable scheduled monitoring'
         }
 
+        It 'Displays the assembly version rather than stale literal text' {
+            $xaml | Should -Match 'x:Name="VersionLabel"'
+            $csRaw | Should -Match 'VersionLabel\.Text = .*GetExecutingAssembly'
+        }
+
+        It 'Inherits foreground and renders profile names rather than record dumps' {
+            $styles | Should -Not -Match '<Style TargetType="TextBlock">\s*<Setter Property="Foreground"'
+            $xaml | Should -Match '<ComboBox\.ItemTemplate><DataTemplate><TextBlock Text="\{Binding Name\}"'
+        }
+
         It 'Keeps the emergency stop on the Auto Guardian panel' {
             $xaml | Should -Match 'AutomationProperties\.AutomationId="EmergencyStop"'
             $xaml | Should -Match 'Click="EmergencyStop_Click"'
