@@ -320,6 +320,7 @@ public partial class MainWindow : Window
             case "processes": ShowPanel("performance"); break;
             case "recovery": ShowPanel("settings"); RecoveryRefresh_Click(this, new RoutedEventArgs()); break;
             case "guardian": ShowPanel("guardian"); break;
+            case "setup-guardian": ShowPanel("guardian"); GuardianSetup_Click(this, new RoutedEventArgs()); break;
         }
     }
 
