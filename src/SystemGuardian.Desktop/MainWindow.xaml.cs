@@ -374,13 +374,7 @@ public partial class MainWindow : Window
     private async Task LoadSettingsUiAsync()
     {
         _settings = await _store.GetSettingsAsync();
-        GuardianEnabled.IsChecked = _settings.BackgroundAgentEnabled;
-        GuardianAgentStatus.Text = _settings.BackgroundAgentEnabled
-            ? "Background agent will run: monitor → diagnose → record, deferring to heavy workloads."
-            : "Background agent is off. Scheduled audit and approved policies still work when enabled.";
-        GuardianStatus.Text = _settings.BackgroundAgentEnabled
-            ? "Auto Guardian: ON — safe background monitoring is enabled."
-            : "Auto Guardian: OFF — enable it in the Auto Guardian tab.";
+        RefreshGuardianState();
         ProfileCombo.ItemsSource = ProfileDefinition.All;
         ProfileCombo.SelectedItem = ProfileDefinition.For(_settings.ActiveProfile);
         RefreshProtectedApps();
@@ -529,21 +523,50 @@ public partial class MainWindow : Window
         catch (Exception ex) { SettingsStatus.Text = "Reload failed: " + ex.Message; }
     }
 
-    private async void GuardianSave_Click(object sender, RoutedEventArgs e)
+    private void RefreshGuardianState()
     {
         try
         {
-            _settings.BackgroundAgentEnabled = GuardianEnabled.IsChecked == true;
-            await _store.SaveSettingsAsync(_settings);
-            GuardianAgentStatus.Text = _settings.BackgroundAgentEnabled
-                ? "Saved. Background agent will run: monitor → diagnose → record, deferring to heavy workloads."
-                : "Saved. Background agent is off.";
-            GuardianStatus.Text = _settings.BackgroundAgentEnabled
-                ? "Auto Guardian: ON — safe background monitoring is enabled."
+            var enabled = ScheduledAudit.IsMonitoringEnabled();
+            GuardianEnabled.IsChecked = enabled;
+            GuardianStatus.Text = enabled
+                ? "Auto Guardian: ON — scheduled monitoring enabled."
                 : "Auto Guardian: OFF — enable it in the Auto Guardian tab.";
-            Status.Text = "Auto Guardian state saved.";
+            GuardianAgentStatus.Text = enabled
+                ? "Owned Windows task verified. Monitoring runs when signed in on AC; no resident agent."
+                : "No enabled owned monitoring task.";
         }
-        catch (Exception ex) { GuardianAgentStatus.Text = "Save failed: " + ex.Message; }
+        catch (Exception ex)
+        {
+            GuardianStatus.Text = "Auto Guardian: UNKNOWN — scheduled task could not be verified.";
+            GuardianAgentStatus.Text = ex.Message;
+        }
+    }
+
+    private async void GuardianSave_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy) return;
+        var enable = GuardianEnabled.IsChecked == true;
+        if (!enable && MessageBox.Show(this,
+            "Disable scheduled monitoring and revoke pending cleanup and temporary-file authorizations?",
+            "Disable Auto Guardian", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
+        {
+            RefreshGuardianState();
+            return;
+        }
+        _busy = true;
+        try
+        {
+            if (enable)
+            {
+                if (!ScheduledAudit.IsMonitoringEnabled()) ScheduledAudit.Enable();
+            }
+            else ScheduledAudit.Disable();
+            await RunAuditCommandAsync("audit-status");
+            Status.Text = "Auto Guardian task state verified.";
+        }
+        catch (Exception ex) { Status.Text = "Auto Guardian change not confirmed: " + ex.Message; }
+        finally { RefreshGuardianState(); _busy = false; }
     }
 
     private void ProtectedAdd_Click(object sender, RoutedEventArgs e)
@@ -647,7 +670,8 @@ public partial class MainWindow : Window
             }
             catch (Exception ex) { issues.Add("temp policy: " + ex.Message); }
 
-            var msg = "Emergency stop applied. Stopped: " + string.Join(", ", stopped) + "." +
+            RefreshGuardianState();
+            var msg = (issues.Count == 0 ? "Emergency stop applied. Stopped: " : "Emergency stop incomplete. Confirmed steps: ") + string.Join(", ", stopped) + "." +
                 (issues.Count > 0 ? " Not confirmed: " + string.Join("; ", issues) + "." : string.Empty);
             Status.Text = msg;
             MessageBox.Show(msg + "\n\nManual operations and recovery records are unaffected. Re-enable individual items in the Auto Guardian tab when ready.",
@@ -994,7 +1018,8 @@ public partial class MainWindow : Window
         if (_busy || sender is not Button { Tag: string command } || command is not ("enable-audit" or "enable-active-monitor" or "disable-audit" or "audit-status")) return;
         _busy = true;
         try { await RunAuditCommandAsync(command); }
-        finally { _busy = false; }
+        catch (Exception ex) { AuditStatus.Text = "Audit command not confirmed: " + ex.Message; }
+        finally { RefreshGuardianState(); _busy = false; }
     }
 
     /// <summary>Shared audit control path (CLI subprocess) used by buttons and setup.</summary>
@@ -1007,7 +1032,12 @@ public partial class MainWindow : Window
         var output = p.StandardOutput.ReadToEndAsync(); var error = p.StandardError.ReadToEndAsync();
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         await p.WaitForExitAsync(timeout.Token);
-        AuditStatus.Text = p.ExitCode == 0 ? (await output).Trim() : (await error).Trim();
+        var stdout = (await output).Trim();
+        var stderr = (await error).Trim();
+        if (p.ExitCode != 0)
+            throw new InvalidOperationException(string.IsNullOrWhiteSpace(stderr) ? stdout : stderr);
+        AuditStatus.Text = stdout;
+        RefreshGuardianState();
     }
 
     // ---- Simple initial setup for Auto Guardian (spec §7, one confirmed step) ----
@@ -1015,26 +1045,17 @@ public partial class MainWindow : Window
     {
         if (_busy) return;
         if (MessageBox.Show(this,
-            "Turn on safe background monitoring now?\n\n• Background agent enabled (monitor → diagnose → record, advisory only)\n• Idle scheduled audit registered (~15 min, skips battery and heavy workloads)\n\nNo maintenance runs without your individual approval. Emergency stop in this tab switches everything off again.",
+            "Turn on safe scheduled monitoring now?\n\n• Idle audit registered (approximately hourly, signed in and on AC)\n• No resident agent or automatic application changes.\n\nExisting separately authorized cleanup policies remain in effect. Emergency stop revokes those authorizations and removes monitoring.",
             "Set up safe monitoring", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
         _busy = true;
         try
         {
-            _settings.BackgroundAgentEnabled = true;
-            await _store.SaveSettingsAsync(_settings);
-            GuardianEnabled.IsChecked = true;
-            GuardianAgentStatus.Text = "Saved. Background agent will run: monitor → diagnose → record, deferring to heavy workloads.";
-            GuardianStatus.Text = "Auto Guardian: ON — safe background monitoring is enabled.";
-            try
-            {
-                ScheduledAudit.Enable();
-                await RunAuditCommandAsync("audit-status");
-            }
-            catch (Exception ex) { AuditStatus.Text = "Audit registration: " + ex.Message; }
-            Status.Text = "Safe monitoring set up. Review the status lines below; nothing will change without approval.";
+            if (!ScheduledAudit.IsMonitoringEnabled()) ScheduledAudit.Enable();
+            await RunAuditCommandAsync("audit-status");
+            Status.Text = "Scheduled monitoring verified. Existing cleanup policies are unchanged.";
         }
-        catch (Exception ex) { GuardianAgentStatus.Text = "Setup failed: " + ex.Message; }
-        finally { _busy = false; }
+        catch (Exception ex) { Status.Text = "Setup not confirmed: " + ex.Message; }
+        finally { RefreshGuardianState(); _busy = false; }
     }
 
     private async void AutoTempEnable_Click(object sender, RoutedEventArgs e)
@@ -1275,7 +1296,7 @@ public partial class MainWindow : Window
                 $"- Generated: {DateTimeOffset.Now:yyyy-MM-dd HH:mm:ss z}",
                 $"- App version: {version}",
                 $"- Machine: {Environment.MachineName}, Windows {Environment.OSVersion.Version.Build}, {Environment.ProcessorCount} logical processors",
-                $"- Profile: {_settings.ActiveProfile} • Theme: {_theme} • Retention: {_settings.TempRetentionDays} d • Telemetry: {_settings.TelemetryEnabled} • Background agent: {_settings.BackgroundAgentEnabled}",
+                $"- Profile: {_settings.ActiveProfile} • Theme: {_theme} • Retention: {_settings.TempRetentionDays} d • Telemetry: {_settings.TelemetryEnabled} • Legacy agent preference (not a running service): {_settings.BackgroundAgentEnabled}",
                 "",
                 "## Status at capture",
                 $"- Dashboard: {GuardianStatus.Text}",

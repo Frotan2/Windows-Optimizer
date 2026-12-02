@@ -72,6 +72,17 @@ Describe 'Desktop shell wiring' {
             $xaml | Should -Match 'GroupStyle' -Because 'findings must group by severity'
         }
 
+        It 'Uses the owned Windows task as the installed Guardian state' {
+            $audit = Get-Content -Raw -LiteralPath (Join-Path $root 'src/SystemGuardian.Cli/ScheduledAudit.cs')
+            $audit | Should -Match 'or "SystemGuardian\.exe"'
+            $audit | Should -Match 'internal static bool IsMonitoringEnabled\('
+            $csRaw | Should -Match 'var enabled = ScheduledAudit\.IsMonitoringEnabled\(\)'
+            $csRaw | Should -Match 'if \(!ScheduledAudit\.IsMonitoringEnabled\(\)\) ScheduledAudit\.Enable\(\)'
+            $csRaw | Should -Match 'else ScheduledAudit\.Disable\(\)'
+            $csRaw | Should -Not -Match 'GuardianEnabled\.IsChecked = _settings\.BackgroundAgentEnabled'
+            $xaml | Should -Match 'Enable scheduled monitoring'
+        }
+
         It 'Keeps the emergency stop on the Auto Guardian panel' {
             $xaml | Should -Match 'AutomationProperties\.AutomationId="EmergencyStop"'
             $xaml | Should -Match 'Click="EmergencyStop_Click"'

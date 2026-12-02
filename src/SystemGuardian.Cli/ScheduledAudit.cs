@@ -28,9 +28,11 @@ internal static class ScheduledAudit
         {
             var exe = Environment.ProcessPath ?? throw new InvalidOperationException("Executable path unavailable.");
             var name = Path.GetFileName(exe);
-            if (name is not ("guardian.exe" or "guardian-worker.exe"))
+            if (name is not ("guardian.exe" or "guardian-worker.exe" or "SystemGuardian.exe"))
                 throw new InvalidOperationException("Use the installed System Guardian application.");
             var directory = Path.GetDirectoryName(exe) ?? throw new InvalidOperationException("Executable directory unavailable.");
+            if (name == "SystemGuardian.exe" && !string.Equals(Path.GetFileName(directory), "app", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("Use the installed desktop application.");
             return Path.GetFullPath(Path.Combine(directory, ".."));
         }
     }
@@ -138,6 +140,15 @@ internal static class ScheduledAudit
         _ = new DeferredCleanup().Cancel();
         _ = new AutomaticTempPolicy().Disable();
         Console.WriteLine("Scheduled audit disabled and removed; cleanup authorizations cancelled. Previous local report retained.");
+    }
+
+    // Read the actual owned task, never a configuration flag for an uninstalled service.
+    internal static bool IsMonitoringEnabled()
+    {
+        using var ts = new TaskService();
+        var task = ts.GetTask(Name);
+        if (task is not null && !IsOwned(task)) throw new InvalidOperationException("Conflicting task detected; no changes made.");
+        return task?.Enabled == true;
     }
 
     internal static void Status()
