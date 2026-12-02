@@ -49,6 +49,37 @@ public sealed class DuplicateFinderTests
         }
     }
 
+    [Theory]
+    [InlineData(0x1000)]
+    [InlineData(0x400)]
+    [InlineData(0x40000)]
+    [InlineData(0x400000)]
+    public void Offline_linked_and_recall_flags_are_excluded(int flag)
+    {
+        Assert.True(DuplicateFinder.IsExcludedAttribute((FileAttributes)flag));
+        Assert.False(DuplicateFinder.IsExcludedAttribute(FileAttributes.Archive));
+    }
+
+    [Fact]
+    public async Task Cloud_folder_and_nested_explicit_root_are_excluded()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "sg-cloud-" + Guid.NewGuid().ToString("N"));
+        var cloud = Path.Combine(dir, "CrossDevice", "Phone");
+        Directory.CreateDirectory(cloud);
+        try
+        {
+            await File.WriteAllBytesAsync(Path.Combine(cloud, "a.bin"), new byte[128]);
+            await File.WriteAllBytesAsync(Path.Combine(cloud, "b.bin"), new byte[128]);
+            var scan = await DuplicateFinder.FindAsync(dir);
+            Assert.Empty(scan.Groups);
+            Assert.Equal(0, scan.FilesScanned);
+            var explicitRoot = await DuplicateFinder.FindAsync(cloud);
+            Assert.Empty(explicitRoot.Groups);
+            Assert.True(explicitRoot.Truncated);
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
     [Fact]
     public async Task Unique_files_produce_no_groups()
     {
