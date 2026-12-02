@@ -18,7 +18,7 @@ public static class ProjectScanner
     private static readonly HashSet<string> SkipDirs = new(StringComparer.OrdinalIgnoreCase)
     {
         "node_modules", "bin", "obj", ".vs", ".idea", ".cache", ".npm", ".nuget",
-        "AppData", "Downloads", "Music", "Pictures", "Videos", "OneDrive"
+        "AppData", "Downloads", "Music", "Pictures", "Videos", "OneDrive", "CrossDevice", "Dropbox", "iCloudDrive"
     };
 
     private static readonly string[] Markers = { ".git", ".sln", ".csproj", "package.json", "pyproject.toml", "Cargo.toml" };
@@ -61,6 +61,14 @@ public static class ProjectScanner
     {
         if (depth > MaxDepth || results.Count >= MaxProjects) return;
         ct.ThrowIfCancellationRequested();
+
+        try
+        {
+            var attrs = File.GetAttributes(dir);
+            if ((attrs & (FileAttributes.ReparsePoint | FileAttributes.Offline | (FileAttributes)0x00040000 | (FileAttributes)0x00400000)) != 0) return;
+            if (Path.GetFileName(dir).StartsWith("OneDrive - ", StringComparison.OrdinalIgnoreCase)) return;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException) { return; }
 
         var kind = DetectKind(dir);
         if (kind is not null)
