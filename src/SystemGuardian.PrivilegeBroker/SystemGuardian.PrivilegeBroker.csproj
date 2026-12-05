@@ -13,6 +13,7 @@
          a newer STJ into the Windows.Tests graph and crashes the testhost with
          MissingMethodException). AddSimpleConsole APIs used here exist since 8.0. -->
     <PackageReference Include="Microsoft.Extensions.Logging.Console" Version="8.0.0" />
+    <PackageReference Include="System.Text.Json" Version="11.0.0" />
     <PackageReference Include="TaskScheduler" Version="2.11.0" />
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="11.0.0" />
   </ItemGroup>
