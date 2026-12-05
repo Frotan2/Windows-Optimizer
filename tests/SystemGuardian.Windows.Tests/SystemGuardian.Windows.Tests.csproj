@@ -10,7 +10,7 @@
          pull a newer STJ into the testhost (MissingMethodException at protocol handshake). -->
     <PackageReference Include="System.Text.Json" Version="8.0.5" />
     <PackageReference Include="xunit" Version="2.9.2" />
-    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="4.0.2" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\SystemGuardian.Platform.Windows\SystemGuardian.Platform.Windows.csproj" />
